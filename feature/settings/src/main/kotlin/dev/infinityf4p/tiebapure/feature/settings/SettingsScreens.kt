@@ -92,6 +92,7 @@ fun SettingsRoute(
     viewModel: SettingsViewModel,
     host: SettingsHostState,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
     onOpen: (SettingsDestination) -> Unit,
 ) {
     val featureState by viewModel.state.collectAsStateWithLifecycle()
@@ -105,6 +106,7 @@ fun SettingsRoute(
             isLoggingOut = featureState.isLoggingOut,
         ),
         modifier = modifier,
+        readOnly = readOnly,
         onAppearanceChange = viewModel::setAppearance,
         onPostingEnabledChange = viewModel::setPostingEnabled,
         onReplyingEnabledChange = viewModel::setReplyingEnabled,
@@ -158,6 +160,7 @@ fun BlocklistSettingsRoute(
 fun SettingsScreen(
     state: SettingsUiState,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
     onAppearanceChange: (SettingsAppearance) -> Unit,
     onPostingEnabledChange: (Boolean) -> Unit,
     onReplyingEnabledChange: (Boolean) -> Unit,
@@ -197,9 +200,11 @@ fun SettingsScreen(
         item {
             SettingsSectionSurface {
                 Column {
-                    SettingsSwitchRow("允许发帖", Icons.Outlined.EditNote, state.settings.postingEnabled, onPostingEnabledChange)
-                    SettingsSwitchRow("允许回帖", Icons.AutoMirrored.Outlined.Reply, state.settings.replyingEnabled, onReplyingEnabledChange)
-                    SettingsSwitchRow("允许点赞", Icons.Outlined.ThumbUpOffAlt, state.settings.likingEnabled, onLikingEnabledChange)
+                    if (!readOnly) {
+                        SettingsSwitchRow("允许发帖", Icons.Outlined.EditNote, state.settings.postingEnabled, onPostingEnabledChange)
+                        SettingsSwitchRow("允许回帖", Icons.AutoMirrored.Outlined.Reply, state.settings.replyingEnabled, onReplyingEnabledChange)
+                        SettingsSwitchRow("允许点赞", Icons.Outlined.ThumbUpOffAlt, state.settings.likingEnabled, onLikingEnabledChange)
+                    }
                     ReaderNavigationRow("阅读设置", icon = Icons.Outlined.FormatSize) { onOpen(SettingsDestination.Reading) }
                     ReaderNavigationRow("本地保存的帖子", icon = Icons.Outlined.DownloadDone) {
                         onOpen(SettingsDestination.SavedThreads)
@@ -208,27 +213,33 @@ fun SettingsScreen(
                 }
             }
             SettingsFooter(
-                "发帖和回帖使用非官方实验接口。开启并使用后，可能触发贴吧风控，造成内容被隐藏或删除、账号功能受限；极端情况下账号可能被冻结。请确认能够承担风险后再使用。关闭点赞后仍会显示点赞数量；设置和屏蔽规则仅保存在本机。",
+                if (readOnly) {
+                    "当前为纯只读版本：已从网络层和界面禁用了发帖、回帖、点赞、关注、云端收藏与签到等写入操作。阅读设置、离线保存和屏蔽规则仅保存在本机（关键词屏蔽支持 /正则/ 格式）。"
+                } else {
+                    "发帖和回帖使用非官方实验接口。开启并使用后，可能触发贴吧风控，造成内容被隐藏或删除、账号功能受限；极端情况下账号可能被冻结。请确认能够承担风险后再使用。关闭点赞后仍会显示点赞数量；设置和屏蔽规则仅保存在本机。"
+                },
             )
         }
 
         state.account?.let { account ->
-            item { ReaderSectionHeader("签到") }
-            item {
-                SettingsSectionSurface {
-                    Column {
-                        SettingsSwitchRow("自动签到", Icons.Outlined.CheckCircleOutline, state.settings.automaticSignEnabled, onAutoSignEnabledChange)
-                        ReaderNavigationRow(
-                            title = if (state.isSigning) "正在签到" else "立即签到",
-                            icon = if (state.isSigning) Icons.Outlined.Refresh else Icons.Outlined.AutoAwesome,
-                            enabled = !state.isSigning,
-                            onClick = onSignNow,
-                        )
+            if (!readOnly) {
+                item { ReaderSectionHeader("签到") }
+                item {
+                    SettingsSectionSurface {
+                        Column {
+                            SettingsSwitchRow("自动签到", Icons.Outlined.CheckCircleOutline, state.settings.automaticSignEnabled, onAutoSignEnabledChange)
+                            ReaderNavigationRow(
+                                title = if (state.isSigning) "正在签到" else "立即签到",
+                                icon = if (state.isSigning) Icons.Outlined.Refresh else Icons.Outlined.AutoAwesome,
+                                enabled = !state.isSigning,
+                                onClick = onSignNow,
+                            )
+                        }
                     }
+                    SettingsFooter(
+                        state.signStatus ?: "签到会按关注列表逐个请求，需要几秒到几十秒；同一天只会自动执行一次。",
+                    )
                 }
-                SettingsFooter(
-                    state.signStatus ?: "签到会按关注列表逐个请求，需要几秒到几十秒；同一天只会自动执行一次。",
-                )
             }
             item { ReaderSectionHeader("账号") }
             item {
@@ -779,7 +790,7 @@ private fun blocklistKindLabel(value: BlocklistEntryKind): String = when (value)
 }
 
 private fun blocklistPrompt(value: BlocklistEntryKind): String = when (value) {
-    BlocklistEntryKind.Keyword -> "输入关键词"
+    BlocklistEntryKind.Keyword -> "输入关键词（支持 /正则/）"
     BlocklistEntryKind.User -> "输入用户名"
     BlocklistEntryKind.Forum -> "输入吧名"
 }

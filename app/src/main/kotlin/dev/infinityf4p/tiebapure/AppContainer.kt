@@ -14,7 +14,7 @@ import dev.infinityf4p.tiebapure.core.model.ReaderFontFamily
 import dev.infinityf4p.tiebapure.core.model.UserProfile
 import dev.infinityf4p.tiebapure.core.network.DefaultTiebaAccountService
 import dev.infinityf4p.tiebapure.core.network.DefaultTiebaReadService
-import dev.infinityf4p.tiebapure.core.network.DefaultTiebaWriteService
+import dev.infinityf4p.tiebapure.core.network.ReadOnlyTiebaWriteService
 import dev.infinityf4p.tiebapure.core.network.TiebaDeviceProfile
 import dev.infinityf4p.tiebapure.core.network.TiebaHttpClientFactory
 import dev.infinityf4p.tiebapure.core.network.TiebaRequestBuilder
@@ -26,8 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -46,13 +44,13 @@ class AppContainer(context: Context) {
     val readerFonts = AppReaderFontStore(appContext)
 
     private val requestBuilder = TiebaRequestBuilder(deviceProfile(appContext))
-    private val transport = TiebaTransport(TiebaHttpClientFactory.create())
+    private val transport = TiebaTransport(TiebaHttpClientFactory.create(readOnly = true))
     private val readService = DefaultTiebaReadService(
         transport = transport,
         requestBuilder = requestBuilder,
     )
     private val accountService = DefaultTiebaAccountService(transport, requestBuilder)
-    private val writeService = DefaultTiebaWriteService(transport, accountService, requestBuilder)
+    private val writeService = ReadOnlyTiebaWriteService()
     private val accountSessions = AppAccountSessionController(
         initialState = credentialVault.load(),
         saveState = credentialVault::save,
@@ -116,10 +114,7 @@ class AppContainer(context: Context) {
         database,
         mutationRepository,
         AppDraftFileStore(appContext),
-        submissionAllowed = { kind ->
-            val current = currentSettings.value
-            contentSubmissionEnabled(kind, current.postingEnabled, current.replyingEnabled)
-        },
+        submissionAllowed = { false },
     )
     var profilePendingEdit: UserProfile? = null
         private set
@@ -135,17 +130,7 @@ class AppContainer(context: Context) {
         }
         applicationScope.launch { composerRepository.repairStorage() }
         applicationScope.launch { savedThreads.repairStorage() }
-        applicationScope.launch {
-            combine(account, currentSettings) { activeAccount, activeSettings ->
-                activeAccount?.sessionIdentity() to activeSettings.autoSignEnabled
-            }
-                .distinctUntilChanged()
-                .collect { (session, enabled) ->
-                    if (session != null && enabled) {
-                        runCatching { settingsAccountActions.signAutomaticallyIfNeeded() }
-                    }
-                }
-        }
+        // Pure read-only build: automatic forum sign-in is disabled.
     }
 
     fun stageProfileEdit(profile: UserProfile?) {

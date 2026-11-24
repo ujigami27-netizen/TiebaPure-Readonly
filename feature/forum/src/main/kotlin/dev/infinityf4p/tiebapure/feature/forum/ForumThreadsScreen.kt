@@ -84,6 +84,7 @@ import java.util.Locale
 
 data class ForumThreadsCapabilities(
     val canCreateThread: Boolean = false,
+    val canFollowForum: Boolean = true,
 )
 
 data class ForumThreadsCallbacks(
@@ -171,17 +172,19 @@ fun ForumThreadsScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(
-                onClick = onToggleForumFollow,
-                enabled = uiState.canRequestForumFollow && !uiState.isForumFollowOutcomeUnknown,
-                modifier = Modifier.testTag("forum-follow-button"),
-            ) {
-                when {
-                    uiState.isResolvingForumId || uiState.isLoadingMembership || uiState.isUpdatingForumFollow ->
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    uiState.forumMembership?.isFollowed == true ->
-                        Icon(Icons.Filled.Star, forumFollowDescription(uiState))
-                    else -> Icon(Icons.Outlined.StarBorder, forumFollowDescription(uiState))
+            if (callbacks.capabilities.canFollowForum) {
+                IconButton(
+                    onClick = onToggleForumFollow,
+                    enabled = uiState.canRequestForumFollow && !uiState.isForumFollowOutcomeUnknown,
+                    modifier = Modifier.testTag("forum-follow-button"),
+                ) {
+                    when {
+                        uiState.isResolvingForumId || uiState.isLoadingMembership || uiState.isUpdatingForumFollow ->
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        uiState.forumMembership?.isFollowed == true ->
+                            Icon(Icons.Filled.Star, forumFollowDescription(uiState))
+                        else -> Icon(Icons.Outlined.StarBorder, forumFollowDescription(uiState))
+                    }
                 }
             }
             if (callbacks.capabilities.canCreateThread) {

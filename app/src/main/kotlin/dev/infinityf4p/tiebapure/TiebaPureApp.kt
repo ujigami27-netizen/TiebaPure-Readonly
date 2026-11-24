@@ -523,20 +523,8 @@ private fun AppNavigationHost(
         }
     }
 
-    val openComposer: (ContentSubmissionTarget) -> Unit = { target ->
-        val enabled = when (target.kind) {
-            ContentSubmissionKind.NewThread -> settings.postingEnabled
-            else -> settings.replyingEnabled
-        }
-        when {
-            account == null -> message = "请先登录贴吧账号。"
-            !enabled -> message = if (target.kind == ContentSubmissionKind.NewThread) {
-                "请先在设置中开启允许发帖。"
-            } else {
-                "请先在设置中开启允许回帖。"
-            }
-            else -> destinationNavController.navigate(composerRoute(target))
-        }
+    val openComposer: (ContentSubmissionTarget) -> Unit = { _ ->
+        message = "当前为纯只读版本，不支持发帖或回复。"
     }
 
     Box(modifier.background(MaterialTheme.colorScheme.background)) {
@@ -562,7 +550,7 @@ private fun AppNavigationHost(
                         programmaticRefreshRequest = homeRefreshRequest,
                         mediaLoadingPolicy = settings.reading.mediaLoading,
                         callbacks = HomeCallbacks(
-                            canLike = settings.likingEnabled,
+                            canLike = false,
                             onOpenSearch = { destinationNavController.navigate(Routes.Search) },
                         onOpenThread = {
                             container.featureRepositories.rememberThreadSummary(it)
@@ -718,7 +706,8 @@ private fun AppNavigationHost(
                     mediaLoadingPolicy = settings.reading.mediaLoading,
                     callbacks = ForumThreadsCallbacks(
                         capabilities = ForumThreadsCapabilities(
-                            canCreateThread = settings.postingEnabled,
+                            canCreateThread = false,
+                            canFollowForum = false,
                         ),
                         onBack = { navController.popBackStack() },
                         onSearch = { navController.navigate("search/forum/${Uri.encode(it.name)}") },
@@ -765,8 +754,9 @@ private fun AppNavigationHost(
                     viewModelSessionKey = accountSessionKey,
                     repository = container.featureRepositories.thread,
                     capabilities = ThreadCapabilities(
-                        canReply = settings.replyingEnabled,
-                        canLike = settings.likingEnabled,
+                        canReply = false,
+                        canLike = false,
+                        canCollect = false,
                     ),
                     onCollectionChanged = { collected ->
                         navController.previousBackStackEntry
@@ -845,6 +835,7 @@ private fun AppNavigationHost(
                     UserProfileRoute(
                         viewModel = profile,
                         onBack = { navController.popBackStack() },
+                        readOnly = true,
                         onEditProfile = {
                             container.stageProfileEdit(it)
                             navController.navigate(Routes.EditProfile)
@@ -940,6 +931,7 @@ private fun AppNavigationHost(
                     onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Routes.Login) },
                     onOpenFavorite = { navController.navigate(threadRoute(it.threadId, it.markedPostId)) },
+                    readOnly = true,
                 )
             }
 
@@ -1007,6 +999,7 @@ private fun AppNavigationHost(
                     SettingsRoute(
                         viewModel = settingsViewModel,
                         host = SettingsHostState(account, versionName),
+                        readOnly = true,
                         onOpen = { destination ->
                             navController.navigate(
                                 when (destination) {

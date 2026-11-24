@@ -1,0 +1,92 @@
+name: Build ReadOnly APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-readonly-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          check-latest: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        with:
+          cache-provider: basic
+          validate-wrappers: true
+
+      - name: Set up Android SDK 36
+        uses: android-actions/setup-android@40fd30fb8d7440372e1809ec01dcd3699 # v4.0.1
+        with:
+          cmdline-tools-version: 14742923
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Prepare signing keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.TIEBAPURE_ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.TIEBAPURE_ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TIEBAPURE_ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TIEBAPURE_ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/tiebapure-readonly.jks"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
+            echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+            echo "store_password=$STORE_PASS" >> "$GITHUB_OUTPUT"
+            echo "key_alias=$KEY_ALIAS" >> "$GITHUB_OUTPUT"
+            echo "key_password=$KEY_PASS" >> "$GITHUB_OUTPUT"
+          else
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass tiebapure-readonly \
+              -alias tiebapure-readonly \
+              -keypass tiebapure-readonly \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=TiebaPure ReadOnly, OU=Personal, O=TiebaPure, L=Local, ST=Local, C=CN"
+            echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+            echo "store_password=tiebapure-readonly" >> "$GITHUB_OUTPUT"
+            echo "key_alias=tiebapure-readonly" >> "$GITHUB_OUTPUT"
+            echo "key_password=tiebapure-readonly" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run unit tests and build signed ReadOnly Release APK
+        env:
+          TIEBAPURE_ANDROID_KEYSTORE: ${{ steps.signing.outputs.keystore_path }}
+          TIEBAPURE_ANDROID_STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          TIEBAPURE_ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          TIEBAPURE_ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
+        run: |
+          ./gradlew --no-daemon --stacktrace test assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk
+          sha256sum app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk > app/build/outputs/apk/release/TiebaPure-ReadOnly-SHA256SUMS.txt
+
+      - name: Upload signed ReadOnly APK
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: TiebaPure-ReadOnly-APK-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk
+            app/build/outputs/apk/release/TiebaPure-ReadOnly-SHA256SUMS.txt

@@ -82,7 +82,7 @@ data class BlocklistEntry(
 }
 
 object BlocklistPolicy {
-    const val maximumEntriesPerKind = 200
+    const val maximumEntriesPerKind = 1000
 
     fun normalize(entry: BlocklistEntry): BlocklistEntry? {
         val limit = when (entry.kind) {

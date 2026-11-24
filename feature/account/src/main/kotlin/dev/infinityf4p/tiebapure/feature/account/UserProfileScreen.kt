@@ -56,6 +56,7 @@ fun UserProfileRoute(
     viewModel: UserProfileViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
     onEditProfile: (UserProfile) -> Unit = {},
     onOpenRelationship: (following: Boolean) -> Unit = {},
     onOpenForum: (Forum) -> Unit = {},
@@ -66,6 +67,7 @@ fun UserProfileRoute(
         state = state,
         onBack = onBack,
         modifier = modifier,
+        readOnly = readOnly,
         onRetry = viewModel::refresh,
         onToggleFollow = viewModel::toggleFollow,
         onSelectTab = viewModel::selectTab,
@@ -83,6 +85,7 @@ fun UserProfileScreen(
     state: UserProfileUiState,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
     onRetry: () -> Unit = {},
     onToggleFollow: () -> Unit = {},
     onSelectTab: (UserProfileTab) -> Unit = {},
@@ -104,6 +107,7 @@ fun UserProfileScreen(
             )
             profile != null -> ProfileContent(
                 state,
+                readOnly,
                 onRetry,
                 onToggleFollow,
                 onSelectTab,
@@ -123,6 +127,7 @@ fun UserProfileScreen(
 @OptIn(ExperimentalFoundationApi::class)
 private fun ProfileContent(
     state: UserProfileUiState,
+    readOnly: Boolean,
     onRetry: () -> Unit,
     onToggleFollow: () -> Unit,
     onSelectTab: (UserProfileTab) -> Unit,
@@ -139,6 +144,7 @@ private fun ProfileContent(
         item(key = "profile-header") {
             ProfileHeader(
                 profile,
+                readOnly,
                 state.isMutatingFollow || state.isFollowOutcomeUnknown,
                 onToggleFollow,
                 onEditProfile,
@@ -186,7 +192,7 @@ private fun ProfileContent(
                         AccountThreadRow(
                             thread = thread,
                             onClick = { onOpenThread(thread) },
-                            trailing = state.deletionTargets[thread.id]?.takeIf { profile.isCurrentUser }?.let {
+                            trailing = state.deletionTargets[thread.id]?.takeIf { !readOnly && profile.isCurrentUser }?.let {
                                 {
                                     IconButton(
                                         onClick = { pendingDeleteThreadId = thread.id },
@@ -238,6 +244,7 @@ private fun ProfileContent(
 @Composable
 private fun ProfileHeader(
     profile: UserProfile,
+    readOnly: Boolean,
     isMutatingFollow: Boolean,
     onToggleFollow: () -> Unit,
     onEditProfile: (UserProfile) -> Unit,
@@ -281,16 +288,18 @@ private fun ProfileHeader(
                     )
                 }
             }
-            if (profile.isCurrentUser) {
-                OutlinedButton(onClick = { onEditProfile(profile) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("编辑资料")
+            if (!readOnly) {
+                if (profile.isCurrentUser) {
+                    OutlinedButton(onClick = { onEditProfile(profile) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("编辑资料")
+                    }
+                } else {
+                    Button(
+                        onClick = onToggleFollow,
+                        enabled = !isMutatingFollow,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(if (profile.isFollowed) "已关注" else "关注") }
                 }
-            } else {
-                Button(
-                    onClick = onToggleFollow,
-                    enabled = !isMutatingFollow,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(if (profile.isFollowed) "已关注" else "关注") }
             }
         }
         profile.intro.takeIf(String::isNotBlank)?.let {

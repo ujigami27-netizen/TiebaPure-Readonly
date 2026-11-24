@@ -37,6 +37,7 @@ data class ThreadUiState(
     val isUpdatingCollection: Boolean = false,
     val isCollectionOutcomeUnknown: Boolean = false,
     val actionErrorMessage: String? = null,
+    val pageJumpScrollNonce: Int = 0,
 )
 
 data class SubpostUiState(
@@ -54,7 +55,7 @@ private data class ThreadRequestKey(
     val page: Int,
 )
 
-private enum class ThreadLoadOperation { Refresh, LoadMore }
+private enum class ThreadLoadOperation { Refresh, LoadMore, JumpToPage }
 
 private data class SubpostRequestKey(
     val parentPostId: ULong,
@@ -86,6 +87,7 @@ class ThreadViewModel(
     private var pendingReadingPosition: ThreadReadingPosition? = null
     private var pendingInitialPostId = initialPostId?.takeIf { it > 0uL }
     private var failedLoadOperation: ThreadLoadOperation? = null
+    private var pendingJumpPage: Int? = null
 
     init {
         require(threadId > 0) { "threadId must be positive" }
@@ -106,6 +108,58 @@ class ThreadViewModel(
         if (enabled == mutableState.value.onlyThreadAuthor) return
         mutableState.update { it.copy(onlyThreadAuthor = enabled) }
         loadFirstPage(showRefresh = false, discardCurrentContent = true)
+    }
+
+    fun jumpToPage(targetPage: Int) {
+        val snapshot = mutableState.value
+        val currentPage = snapshot.page ?: return
+        val maxPage = currentPage.totalPage.coerceAtLeast(1)
+        val clampedPage = targetPage.coerceIn(1, maxPage)
+        if (clampedPage == currentPage.currentPage && !snapshot.isInitialLoading && !snapshot.isRefreshing) return
+
+        failedLoadOperation = null
+        pendingJumpPage = clampedPage
+        didResolveReadingPosition = true
+        val key = ThreadRequestKey(snapshot.sort, snapshot.onlyThreadAuthor, clampedPage)
+        val generation = beginThreadRequest(key)
+        updateThreadStateIfCurrent(generation, key) {
+            it.copy(
+                isRefreshing = true,
+                isLoadingMore = false,
+                errorMessage = null,
+                readingPositionToRestore = null,
+            )
+        }
+        threadJob = viewModelScope.launch {
+            runCatching {
+                repository.threadPage(
+                    threadId = threadId,
+                    page = clampedPage,
+                    sort = snapshot.sort,
+                    onlyThreadAuthor = snapshot.onlyThreadAuthor,
+                ).also { ensureCurrentThreadRequest(generation, key) }
+            }.onSuccess { loadedPage ->
+                pendingJumpPage = null
+                updateThreadStateIfCurrent(generation, key) { current ->
+                    val mergedPage = mergeThreadMetadata(current.page, loadedPage)
+                    current.copy(
+                        page = mergedPage,
+                        posts = mergePosts(emptyList(), loadedPage.posts, mergedPage.mainPost?.id),
+                        isInitialLoading = false,
+                        isRefreshing = false,
+                        isLoadingMore = false,
+                        pageJumpScrollNonce = current.pageJumpScrollNonce + 1,
+                    )
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                if (!isCurrentThreadRequest(generation, key)) return@onFailure
+                failedLoadOperation = ThreadLoadOperation.JumpToPage
+                updateThreadStateIfCurrent(generation, key) {
+                    it.copy(isRefreshing = false, errorMessage = error.userFacingMessage())
+                }
+            }
+        }
     }
 
     fun loadMore() {
@@ -149,6 +203,7 @@ class ThreadViewModel(
     fun retry() {
         when (failedLoadOperation) {
             ThreadLoadOperation.LoadMore -> loadMore()
+            ThreadLoadOperation.JumpToPage -> pendingJumpPage?.let(::jumpToPage) ?: refresh()
             ThreadLoadOperation.Refresh, null -> refresh()
         }
     }

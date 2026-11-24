@@ -38,7 +38,7 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "dev.infinityf4p.tiebapure"
+        applicationId = "dev.infinityf4p.tiebapure.readonly"
         minSdk = 23
         targetSdk = 36
         versionCode = 6

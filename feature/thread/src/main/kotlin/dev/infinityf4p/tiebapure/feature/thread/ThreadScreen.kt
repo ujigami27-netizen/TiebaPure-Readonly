@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -31,7 +33,11 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -165,6 +171,7 @@ fun ThreadRoute(
             onForumClick = onForumClick,
             onRefresh = viewModel::refresh,
             onLoadMore = viewModel::loadMore,
+            onJumpToPage = viewModel::jumpToPage,
             onRetry = viewModel::retry,
             onSort = viewModel::selectSort,
             onOnlyAuthor = viewModel::setOnlyThreadAuthor,
@@ -205,6 +212,7 @@ fun ThreadScreen(
     onForumClick: ((Forum) -> Unit)? = null,
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
+    onJumpToPage: (Int) -> Unit = {},
     onRetry: () -> Unit,
     onSort: (ThreadReplySort) -> Unit,
     onOnlyAuthor: (Boolean) -> Unit,
@@ -232,6 +240,7 @@ fun ThreadScreen(
 ) {
     var gallery by remember { mutableStateOf<GallerySelection?>(null) }
     var video by remember { mutableStateOf<VideoContent?>(null) }
+    var showJumpPageDialog by remember { mutableStateOf(false) }
     val actionVisibility = capabilities.actionVisibility(hasPage = state.page != null)
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -284,6 +293,12 @@ fun ThreadScreen(
             }
     }
 
+    LaunchedEffect(state.pageJumpScrollNonce) {
+        if (state.pageJumpScrollNonce > 0) {
+            listState.scrollToItem(0)
+        }
+    }
+
     LaunchedEffect(listState, state.posts.size, state.page?.hasMore) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
@@ -313,6 +328,22 @@ fun ThreadScreen(
                 },
                 actions = {
                     val page = state.page
+                    if (page != null && page.totalPage > 1) {
+                        TextButton(
+                            onClick = { showJumpPageDialog = true },
+                            enabled = !state.isRefreshing && !state.isInitialLoading,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 1.dp)
+                                .testTag("thread-jump-page-action"),
+                        ) {
+                            Text(
+                                "${page.currentPage}/${page.totalPage}",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                     if (actionVisibility.showCollectAction) {
                         IconButton(
                             onClick = onToggleCollection,
@@ -532,6 +563,61 @@ fun ThreadScreen(
         )
     }
     video?.let { selected -> VideoPlayer(selected, onDismiss = { video = null }) }
+    if (showJumpPageDialog) {
+        val currentPage = state.page?.currentPage ?: 1
+        val totalPage = (state.page?.totalPage ?: 1).coerceAtLeast(1)
+        var pageInput by remember(currentPage, totalPage) { mutableStateOf(currentPage.toString()) }
+        val parsedTarget = pageInput.trim().toIntOrNull()
+        AlertDialog(
+            onDismissRequest = { showJumpPageDialog = false },
+            title = { Text("跳转页码") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedTextField(
+                        value = pageInput,
+                        onValueChange = { input -> pageInput = input.filter(Char::isDigit).take(6) },
+                        label = { Text("输入页码（1 - $totalPage）") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextButton(
+                            onClick = {
+                                showJumpPageDialog = false
+                                onJumpToPage(1)
+                            },
+                            enabled = currentPage != 1,
+                        ) { Text("首页") }
+                        TextButton(
+                            onClick = {
+                                showJumpPageDialog = false
+                                onJumpToPage(totalPage)
+                            },
+                            enabled = currentPage != totalPage,
+                        ) { Text("末页（$totalPage）") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        parsedTarget?.let { target ->
+                            showJumpPageDialog = false
+                            onJumpToPage(target.coerceIn(1, totalPage))
+                        }
+                    },
+                    enabled = parsedTarget != null && parsedTarget in 1..totalPage,
+                ) { Text("跳转") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showJumpPageDialog = false }) { Text("取消") }
+            },
+        )
+    }
 }
 
 internal fun buildThreadShareUrl(threadId: Long): String {

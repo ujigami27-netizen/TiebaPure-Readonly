@@ -75,9 +75,9 @@ abstract class BrowsingHistoryDao {
     protected abstract suspend fun prune(limit: Int)
 
     @Transaction
-    open suspend fun upsert(entity: BrowsingHistoryEntity, limit: Int = 500) {
+    open suspend fun upsert(entity: BrowsingHistoryEntity, limit: Int = 2000) {
         insert(entity)
-        prune(limit.coerceIn(0, 500))
+        prune(limit.coerceIn(0, 2000))
     }
 }
 
@@ -102,9 +102,9 @@ abstract class ReadingPositionDao {
     protected abstract suspend fun prune(limit: Int)
 
     @Transaction
-    open suspend fun upsert(entity: ReadingPositionEntity, limit: Int = 500) {
+    open suspend fun upsert(entity: ReadingPositionEntity, limit: Int = 2000) {
         insert(entity)
-        prune(limit.coerceIn(0, 500))
+        prune(limit.coerceIn(0, 2000))
     }
 }
 

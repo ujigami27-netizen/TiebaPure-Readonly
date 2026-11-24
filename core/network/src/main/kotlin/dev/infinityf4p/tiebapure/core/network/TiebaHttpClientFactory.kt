@@ -20,10 +20,12 @@ object TiebaHttpClientFactory {
 
     fun create(
         maximumResponseBytes: Long = MAXIMUM_API_RESPONSE_BYTES,
+        readOnly: Boolean = false,
         configure: OkHttpClient.Builder.() -> Unit = {},
     ): OkHttpClient {
         require(maximumResponseBytes > 0)
         return OkHttpClient.Builder()
+            .apply { if (readOnly) addInterceptor(ReadOnlyNetworkInterceptor()) }
             .cookieJar(CookieJar.NO_COOKIES)
             // A mutation may have reached Tieba before a connection failure.
             // Retrying below the repository would risk duplicate writes.

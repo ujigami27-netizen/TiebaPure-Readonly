@@ -7,8 +7,27 @@ data class TiebaBlocklistSnapshot(
     val forumIds: Set<Long> = emptySet(),
     val forumNames: Set<String> = emptySet(),
 ) {
-    fun containsKeyword(text: String): Boolean = text.isNotEmpty() &&
-        keywords.any { keyword -> text.contains(keyword, ignoreCase = true) }
+    private val compiledRegexKeywords: List<Regex> by lazy {
+        keywords.mapNotNull { entry ->
+            if (entry.length > 2 && entry.startsWith("/") && entry.endsWith("/")) {
+                runCatching { Regex(entry.substring(1, entry.length - 1), RegexOption.IGNORE_CASE) }.getOrNull()
+            } else {
+                null
+            }
+        }
+    }
+
+    private val plainKeywords: List<String> by lazy {
+        keywords.filter { entry ->
+            !(entry.length > 2 && entry.startsWith("/") && entry.endsWith("/") &&
+                runCatching { Regex(entry.substring(1, entry.length - 1), RegexOption.IGNORE_CASE) }.isSuccess)
+        }
+    }
+
+    fun containsKeyword(text: String): Boolean = text.isNotEmpty() && (
+        plainKeywords.any { keyword -> text.contains(keyword, ignoreCase = true) } ||
+            compiledRegexKeywords.any { regex -> regex.containsMatchIn(text) }
+        )
 
     fun blocksUser(user: UserSummary): Boolean =
         (user.id > 0 && user.id in userIds) ||
@@ -34,7 +53,10 @@ data class TiebaBlocklistSnapshot(
             val normalized = entries.mapNotNull(BlocklistPolicy::normalize)
             return TiebaBlocklistSnapshot(
                 keywords = normalized.filter { it.kind == BlocklistEntryKind.Keyword }
-                    .mapTo(linkedSetOf()) { it.value.lowercase() },
+                    .mapTo(linkedSetOf()) { entry ->
+                        val v = entry.value
+                        if (v.length > 2 && v.startsWith("/") && v.endsWith("/")) v else v.lowercase()
+                    },
                 userIds = normalized.filter { it.kind == BlocklistEntryKind.User }
                     .mapNotNullTo(linkedSetOf()) { it.numericId?.takeIf { id -> id > 0 } },
                 userNames = normalized.filter { it.kind == BlocklistEntryKind.User }
