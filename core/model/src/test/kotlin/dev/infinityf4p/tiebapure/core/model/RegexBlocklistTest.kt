@@ -1,12 +1,12 @@
 package dev.infinityf4p.tiebapure.core.model
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class RegexBlocklistTest {
     @Test
-    fun `matches regex keyword entries formatted with slashes`() {
+    fun matchesRegexKeywordEntriesFormattedWithSlashes() {
         val snapshot = TiebaBlocklistSnapshot.from(
             listOf(
                 BlocklistEntry(BlocklistEntryKind.Keyword, "/广告|代练|vx\\d+/"),
@@ -20,7 +20,7 @@ class RegexBlocklistTest {
     }
 
     @Test
-    fun `falls back safely when regex pattern is invalid`() {
+    fun fallsBackSafelyWhenRegexPatternIsInvalid() {
         val snapshot = TiebaBlocklistSnapshot.from(
             listOf(
                 BlocklistEntry(BlocklistEntryKind.Keyword, "/[unclosed/"),
@@ -31,10 +31,10 @@ class RegexBlocklistTest {
     }
 
     @Test
-    fun `preserves uppercase regex classes such as backslash D and S`() {
+    fun preservesUppercaseRegexClassesSuchAsBackslashDAndS() {
         val snapshot = TiebaBlocklistSnapshot.from(
             listOf(
-                BlocklistEntry(BlocklistEntryKind.Keyword, "/^\D+$/"),
+                BlocklistEntry(BlocklistEntryKind.Keyword, "/^\\D+$/"),
             ),
         )
         assertTrue(snapshot.containsKeyword("纯文字无数字"))

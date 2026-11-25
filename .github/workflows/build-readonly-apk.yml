@@ -29,7 +29,6 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-provider: basic
           validate-wrappers: true
 
       - name: Set up Android SDK 36

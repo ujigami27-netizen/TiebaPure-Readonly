@@ -3,21 +3,21 @@ package dev.infinityf4p.tiebapure.core.network
 import dev.infinityf4p.tiebapure.core.model.Account
 import dev.infinityf4p.tiebapure.core.model.Forum
 import dev.infinityf4p.tiebapure.core.model.TiebaLikeObjectType
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
 
 class ReadOnlyGuardTest {
     @Test
-    fun `blocks all authenticated write endpoints and dynamic web write paths`() {
+    fun blocksAllAuthenticatedWriteEndpointsAndDynamicWebWritePaths() {
         val writeEndpoints = TiebaEndpoint.All.filter { it.access == EndpointAccess.AuthenticatedWrite }
         assertTrue(writeEndpoints.isNotEmpty())
         writeEndpoints.forEach { endpoint ->
             assertTrue(
-                "Expected write path to be blocked: ${endpoint.url.encodedPath}",
                 ReadOnlyNetworkInterceptor.isBlockedWritePath(endpoint.url.encodedPath),
+                "Expected write path to be blocked: ${endpoint.url.encodedPath}",
             )
         }
         assertTrue(ReadOnlyNetworkInterceptor.isBlockedWritePath("/mo/q/apubpost"))
@@ -25,7 +25,7 @@ class ReadOnlyGuardTest {
     }
 
     @Test
-    fun `allows read and authentication endpoints`() {
+    fun allowsReadAndAuthenticationEndpoints() {
         assertFalse(ReadOnlyNetworkInterceptor.isBlockedWritePath(TiebaEndpoint.ThreadPage.url.encodedPath))
         assertFalse(ReadOnlyNetworkInterceptor.isBlockedWritePath(TiebaEndpoint.Subposts.url.encodedPath))
         assertFalse(ReadOnlyNetworkInterceptor.isBlockedWritePath(TiebaEndpoint.ForumPage.url.encodedPath))
@@ -34,7 +34,7 @@ class ReadOnlyGuardTest {
     }
 
     @Test
-    fun `read only write service rejects mutations`() = runBlocking {
+    fun readOnlyWriteServiceRejectsMutations() = runBlocking {
         val service = ReadOnlyTiebaWriteService()
         val account = Account(
             uid = "1",
@@ -43,6 +43,7 @@ class ReadOnlyGuardTest {
             portrait = "tb.1.test",
             bduss = "bduss",
             stoken = "stoken",
+            tbs = "test-tbs",
         )
         service.activateSession(account)
         service.invalidateAndDrain(account)
