@@ -59,6 +59,7 @@ data class SettingsAboutInfo(
     val authorUrl: String = "https://github.com/infinityf4p",
     val licenseUrl: String = "https://www.gnu.org/licenses/gpl-3.0.html",
     val protobufLicenseUrl: String = "https://github.com/protocolbuffers/protobuf/blob/main/LICENSE",
+    val releasesUrl: String = "https://github.com/ujigami27-netizen/TiebaPure-Readonly/releases",
 )
 
 internal fun canAddBlocklistEntry(
