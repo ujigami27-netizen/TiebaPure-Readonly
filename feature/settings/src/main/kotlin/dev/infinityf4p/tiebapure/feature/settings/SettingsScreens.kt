@@ -702,6 +702,7 @@ fun AboutSettingsScreen(
         item {
             SettingsSectionSurface {
                 Column {
+                    ReaderNavigationRow("检查更新", icon = Icons.Outlined.Refresh, subtitle = "前往 GitHub Releases 获取新版") { onOpenUrl(info.releasesUrl) }
                     ReaderNavigationRow("查看源代码", icon = Icons.Outlined.Link) { onOpenUrl(info.projectUrl) }
                     ReaderNavigationRow("项目作者", subtitle = "infinityf4p") { onOpenUrl(info.authorUrl) }
                 }
