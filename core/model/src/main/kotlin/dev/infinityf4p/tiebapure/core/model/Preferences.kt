@@ -77,9 +77,15 @@ data class BlocklistEntry(
     val identity: String
         get() = when {
             numericId != null && numericId > 0 -> "${kind.name.lowercase()}:id:$numericId"
+            // /正则/ 关键词保留大小写，避免 /\d+/ 与 /\D+/ 等大小写敏感正则主键冲突
+            kind == BlocklistEntryKind.Keyword && isRegexKeywordSyntax(value.trim()) ->
+                "${kind.name.lowercase()}:name:${value.trim()}"
             else -> "${kind.name.lowercase()}:name:${value.trim().lowercase()}"
         }
 }
+
+internal fun isRegexKeywordSyntax(value: String): Boolean =
+    value.length > 2 && value.startsWith("/") && value.endsWith("/")
 
 object BlocklistPolicy {
     const val maximumEntriesPerKind = 1000

@@ -95,15 +95,11 @@ import dev.infinityf4p.tiebapure.core.model.ContentSubmissionKind
 import dev.infinityf4p.tiebapure.core.model.ContentSubmissionTarget
 import dev.infinityf4p.tiebapure.core.model.Forum
 import dev.infinityf4p.tiebapure.core.model.ImageContent
-import dev.infinityf4p.tiebapure.core.model.TiebaLikeObjectType
-import dev.infinityf4p.tiebapure.core.model.mutationOutcomeUnknownMessageOrNull
 import dev.infinityf4p.tiebapure.core.model.UserRelationshipKind
 import dev.infinityf4p.tiebapure.core.model.UserSummary
 import dev.infinityf4p.tiebapure.feature.account.AccountDestination
 import dev.infinityf4p.tiebapure.feature.account.BrowsingHistoryRoute
 import dev.infinityf4p.tiebapure.feature.account.BrowsingHistoryViewModel
-import dev.infinityf4p.tiebapure.feature.account.EditProfileRoute
-import dev.infinityf4p.tiebapure.feature.account.EditProfileViewModel
 import dev.infinityf4p.tiebapure.feature.account.FollowingUpdatesRoute
 import dev.infinityf4p.tiebapure.feature.account.FollowingUpdatesViewModel
 import dev.infinityf4p.tiebapure.feature.account.LoginRoute
@@ -118,15 +114,13 @@ import dev.infinityf4p.tiebapure.feature.account.UserProfileRoute
 import dev.infinityf4p.tiebapure.feature.account.UserProfileViewModel
 import dev.infinityf4p.tiebapure.feature.account.UserRelationshipsRoute
 import dev.infinityf4p.tiebapure.feature.account.UserRelationshipsViewModel
-import dev.infinityf4p.tiebapure.feature.composer.ComposerViewModel
-import dev.infinityf4p.tiebapure.feature.composer.ComposerSubmissionCapability
-import dev.infinityf4p.tiebapure.feature.composer.ContentComposerRoute
 import dev.infinityf4p.tiebapure.feature.forum.ForumHubRoute
 import dev.infinityf4p.tiebapure.feature.forum.ForumHubViewModel
 import dev.infinityf4p.tiebapure.feature.forum.ForumThreadsCallbacks
 import dev.infinityf4p.tiebapure.feature.forum.ForumThreadsCapabilities
 import dev.infinityf4p.tiebapure.feature.forum.ForumThreadsRoute
 import dev.infinityf4p.tiebapure.feature.forum.ForumThreadsViewModel
+import dev.infinityf4p.tiebapure.feature.forum.UnavailableForumInteractionPort
 import dev.infinityf4p.tiebapure.feature.home.HomeCallbacks
 import dev.infinityf4p.tiebapure.feature.home.HomeRoute
 import dev.infinityf4p.tiebapure.feature.home.HomeViewModel
@@ -137,7 +131,6 @@ import dev.infinityf4p.tiebapure.feature.search.SearchViewModel
 import dev.infinityf4p.tiebapure.feature.settings.AboutSettingsScreen
 import dev.infinityf4p.tiebapure.feature.settings.BlocklistSettingsRoute
 import dev.infinityf4p.tiebapure.feature.settings.ReadingSettingsRoute
-import dev.infinityf4p.tiebapure.feature.settings.SettingsAboutInfo
 import dev.infinityf4p.tiebapure.feature.settings.SettingsDestination
 import dev.infinityf4p.tiebapure.feature.settings.SettingsHostState
 import dev.infinityf4p.tiebapure.feature.settings.SettingsRoute
@@ -571,32 +564,8 @@ private fun AppNavigationHost(
                                     .onFailure { message = readableMessage(it) }
                             }
                         },
-                        onToggleLike = { thread ->
-                            val current = account
-                            val firstPostId = thread.firstPostId
-                            when {
-                                !settings.likingEnabled -> message = "请先在设置中开启允许点赞。"
-                                current == null -> message = "登录后才能点赞。"
-                                firstPostId == null -> message = "暂时无法获取该帖的点赞信息。"
-                                else -> home.beginLikeMutation(thread.id)?.let { currentThread -> scope.launch {
-                                    val targetLiked = !currentThread.isLiked
-                                    runCatching {
-                                        container.mutationRepository.setPostLiked(
-                                            current,
-                                            thread.id,
-                                            firstPostId,
-                                            TiebaLikeObjectType.Thread,
-                                            targetLiked,
-                                        )
-                                    }.onSuccess { home.completeLikeMutation(thread.id, targetLiked) }
-                                        .onFailure {
-                                            val unknown = it.mutationOutcomeUnknownMessageOrNull()
-                                            if (unknown != null) home.markLikeOutcomeUnknown(thread.id, unknown)
-                                            else home.failLikeMutation(thread.id)
-                                            message = unknown ?: readableMessage(it)
-                                        }
-                                } }
-                            }
+                        onToggleLike = {
+                            message = "当前为纯只读版本，不支持点赞。"
                         },
                         onOpenMedia = openThreadMedia,
                         ),
@@ -628,6 +597,7 @@ private fun AppNavigationHost(
                     val me: MeViewModel = viewModel(factory = factory { MeViewModel(container.accountFeatures.me) })
                     MeRoute(
                         viewModel = me,
+                        readOnly = true,
                         onLogin = { destinationNavController.navigate(Routes.Login) },
                         onOpen = { destination ->
                             when (destination) {
@@ -695,7 +665,8 @@ private fun AppNavigationHost(
                         ForumThreadsViewModel(
                             forum,
                             container.featureRepositories.forumThreads,
-                            container.featureRepositories.forumInteraction,
+                            // 纯只读模式禁用吧关注与发帖状态查询，避免多余请求与误弹窗
+                            UnavailableForumInteractionPort,
                             container.featureRepositories.forumHub,
                             container.featureRepositories.forumInfo,
                         )
@@ -837,8 +808,7 @@ private fun AppNavigationHost(
                         onBack = { navController.popBackStack() },
                         readOnly = true,
                         onEditProfile = {
-                            container.stageProfileEdit(it)
-                            navController.navigate(Routes.EditProfile)
+                            message = "当前为纯只读版本，不支持编辑个人资料。"
                         },
                         onOpenRelationship = { following ->
                             navController.navigate(
@@ -974,24 +944,7 @@ private fun AppNavigationHost(
             }
 
             composable(Routes.EditProfile) {
-                val pending = container.profilePendingEdit
-                val ownsPendingProfile = account?.uid?.toLongOrNull() == pending?.user?.id
-                if (pending == null || !ownsPendingProfile) {
-                    MissingStatePage("需要重新进入个人主页后再编辑资料", navController::popBackStack)
-                } else {
-                    val edit: EditProfileViewModel = viewModel(
-                        key = "edit-profile-${pending.user.id}-$accountSessionKey",
-                        factory = factory { EditProfileViewModel(pending, container.accountFeatures.profileEdit) },
-                    )
-                    EditProfileRoute(
-                        viewModel = edit,
-                        onBack = { navController.popBackStack() },
-                        onSaved = {
-                            container.stageProfileEdit(null)
-                            navController.popBackStack()
-                        },
-                    )
-                }
+                MissingStatePage("当前为纯只读版本，不支持编辑个人资料。", navController::popBackStack)
             }
 
             composable(Routes.Settings) {
@@ -1022,53 +975,15 @@ private fun AppNavigationHost(
             composable(Routes.About) {
                 BackPage("关于", navController::popBackStack) {
                     AboutSettingsScreen(
-                        info = SettingsAboutInfo(versionName),
+                        info = ReadOnlyForkConfig.aboutInfo(versionName),
+                        readOnly = true,
                         onOpenUrl = { openPublicLink(context, it) },
                     )
                 }
             }
 
-            composable(Routes.Composer) { entry ->
-                val target = composerTargetFrom(entry)
-                val current = account
-                when {
-                    target == null -> MissingStatePage("发布目标无效，请返回后重试", navController::popBackStack)
-                    current == null -> MissingStatePage("请先登录贴吧账号", navController::popBackStack)
-                    else -> {
-                        val composer: ComposerViewModel = viewModel(
-                            key = "composer-${composerRoute(target)}-$accountSessionKey",
-                            factory = ComposerViewModel.factory(
-                                accountId = current.id,
-                                target = target,
-                                repository = container.composerRepository,
-                                riskAcknowledged = settings.submissionRiskAcknowledged,
-                            ),
-                        )
-                        ContentComposerRoute(
-                            viewModel = composer,
-                            submissionCapability = ComposerSubmissionCapability.fromSettings(
-                                kind = target.kind,
-                                enabled = contentSubmissionEnabled(
-                                    target.kind,
-                                    settings.postingEnabled,
-                                    settings.replyingEnabled,
-                                ),
-                            ),
-                            onCancel = { navController.popBackStack() },
-                            onAcknowledgeRisk = {
-                                scope.launch { container.settingsRepository.acknowledgeSubmissionRisk() }
-                            },
-                            onSent = { receipt ->
-                                navController.popBackStack()
-                                if (target.kind == ContentSubmissionKind.NewThread) {
-                                    navController.navigate(threadRoute(receipt.threadId))
-                                } else {
-                                    message = "已提交，请刷新帖子确认显示结果。"
-                                }
-                            },
-                        )
-                    }
-                }
+            composable(Routes.Composer) {
+                MissingStatePage("当前为纯只读版本，不支持发帖或回复。", navController::popBackStack)
             }
         }
 
@@ -1245,6 +1160,7 @@ private fun userFrom(entry: NavBackStackEntry): UserSummary? {
     return UserSummary(id, displayName, displayName, "")
 }
 
+@Suppress("unused")
 private fun composerRoute(target: ContentSubmissionTarget): String = listOf(
     "compose",
     target.kind.name,
@@ -1258,6 +1174,7 @@ private fun composerRoute(target: ContentSubmissionTarget): String = listOf(
     Uri.encode(target.replyUser?.resolvedDisplayName.orEmpty().ifBlank { "-" }),
 ).joinToString("/")
 
+@Suppress("unused")
 private fun composerTargetFrom(entry: NavBackStackEntry): ContentSubmissionTarget? {
     val arguments = entry.arguments ?: return null
     val kind = arguments.getString("kind")?.let { raw ->

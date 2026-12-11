@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import dev.infinityf4p.tiebapure.core.model.BlocklistPolicy
 import kotlinx.coroutines.flow.Flow
 
 internal object ContentDraftLimits {
@@ -265,6 +266,9 @@ abstract class BlocklistDao {
     @Query("DELETE FROM blocklist WHERE kind = :kind AND identity = :identity")
     abstract suspend fun remove(kind: String, identity: String)
 
+    @Query("DELETE FROM blocklist WHERE kind = :kind AND (identity = :identity OR value = :value)")
+    abstract suspend fun removeByIdentityOrValue(kind: String, identity: String, value: String)
+
     @Query("DELETE FROM blocklist WHERE kind = :kind")
     abstract suspend fun clear(kind: String)
 
@@ -272,9 +276,12 @@ abstract class BlocklistDao {
     protected abstract suspend fun prune(kind: String, limit: Int)
 
     @Transaction
-    open suspend fun upsert(entity: BlocklistEntity, limit: Int = 200) {
+    open suspend fun upsert(
+        entity: BlocklistEntity,
+        limit: Int = BlocklistPolicy.maximumEntriesPerKind,
+    ) {
         insert(entity)
-        prune(entity.kind, limit.coerceIn(0, 200))
+        prune(entity.kind, limit.coerceIn(0, BlocklistPolicy.maximumEntriesPerKind))
     }
 }
 

@@ -155,6 +155,10 @@ class AccountPoliciesTest {
             favoriteEmptyState(ThreadFavoritesUiState(isLoggedIn = true)),
         )
         assertEquals(
+            "暂无帖子收藏" to "账号在贴吧云端收藏的帖子会同步显示在这里。",
+            favoriteEmptyState(ThreadFavoritesUiState(isLoggedIn = true), readOnly = true),
+        )
+        assertEquals(
             "没有匹配的浏览历史" to "尝试调整搜索内容或时间范围。",
             historyEmptyState(
                 BrowsingHistoryUiState(

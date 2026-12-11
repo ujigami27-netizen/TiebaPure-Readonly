@@ -7,27 +7,38 @@ data class TiebaBlocklistSnapshot(
     val forumIds: Set<Long> = emptySet(),
     val forumNames: Set<String> = emptySet(),
 ) {
-    private val compiledRegexKeywords: List<Regex> by lazy {
-        keywords.mapNotNull { entry ->
-            if (entry.length > 2 && entry.startsWith("/") && entry.endsWith("/")) {
-                runCatching { Regex(entry.substring(1, entry.length - 1), RegexOption.IGNORE_CASE) }.getOrNull()
+    private data class ParsedKeywords(
+        val plain: List<String>,
+        val regexes: List<Regex>,
+    )
+
+    // 单次解析并缓存纯文本与正则关键词，避免重复编译正则
+    private val parsedKeywords: ParsedKeywords by lazy {
+        val plain = mutableListOf<String>()
+        val regexes = mutableListOf<Regex>()
+        keywords.forEach { entry ->
+            if (isRegexKeywordSyntax(entry)) {
+                val compiled = runCatching {
+                    Regex(entry.substring(1, entry.length - 1), RegexOption.IGNORE_CASE)
+                }.getOrNull()
+                if (compiled != null) {
+                    regexes += compiled
+                } else {
+                    plain += entry
+                }
             } else {
-                null
+                plain += entry
             }
         }
+        ParsedKeywords(plain = plain, regexes = regexes)
     }
 
-    private val plainKeywords: List<String> by lazy {
-        keywords.filter { entry ->
-            !(entry.length > 2 && entry.startsWith("/") && entry.endsWith("/") &&
-                runCatching { Regex(entry.substring(1, entry.length - 1), RegexOption.IGNORE_CASE) }.isSuccess)
-        }
+    fun containsKeyword(text: String): Boolean {
+        if (text.isEmpty() || keywords.isEmpty()) return false
+        val parsed = parsedKeywords
+        return parsed.plain.any { keyword -> text.contains(keyword, ignoreCase = true) } ||
+            parsed.regexes.any { regex -> regex.containsMatchIn(text) }
     }
-
-    fun containsKeyword(text: String): Boolean = text.isNotEmpty() && (
-        plainKeywords.any { keyword -> text.contains(keyword, ignoreCase = true) } ||
-            compiledRegexKeywords.any { regex -> regex.containsMatchIn(text) }
-        )
 
     fun blocksUser(user: UserSummary): Boolean =
         (user.id > 0 && user.id in userIds) ||
@@ -55,7 +66,7 @@ data class TiebaBlocklistSnapshot(
                 keywords = normalized.filter { it.kind == BlocklistEntryKind.Keyword }
                     .mapTo(linkedSetOf()) { entry ->
                         val v = entry.value
-                        if (v.length > 2 && v.startsWith("/") && v.endsWith("/")) v else v.lowercase()
+                        if (isRegexKeywordSyntax(v)) v else v.lowercase()
                     },
                 userIds = normalized.filter { it.kind == BlocklistEntryKind.User }
                     .mapNotNullTo(linkedSetOf()) { it.numericId?.takeIf { id -> id > 0 } },

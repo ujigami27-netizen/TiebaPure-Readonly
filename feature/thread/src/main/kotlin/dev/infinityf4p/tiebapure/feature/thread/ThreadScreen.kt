@@ -33,10 +33,12 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +49,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +60,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -245,11 +249,20 @@ fun ThreadScreen(
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
     var appliedInitialDestination by rememberSaveable(initialDestination) { mutableStateOf(false) }
+    var lastConsumedJumpNonce by rememberSaveable { mutableIntStateOf(0) }
 
-    LaunchedEffect(state.actionErrorMessage) {
+    LaunchedEffect(state.actionErrorMessage, state.failedJumpPage) {
         state.actionErrorMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
+            val canRetryJump = state.failedJumpPage != null
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = if (canRetryJump) "重试" else null,
+                withDismissAction = canRetryJump,
+            )
             onActionErrorShown()
+            if (canRetryJump && result == SnackbarResult.ActionPerformed) {
+                onRetry()
+            }
         }
     }
 
@@ -294,12 +307,22 @@ fun ThreadScreen(
     }
 
     LaunchedEffect(state.pageJumpScrollNonce) {
-        if (state.pageJumpScrollNonce > 0) {
-            listState.scrollToItem(0)
+        if (state.pageJumpScrollNonce > lastConsumedJumpNonce) {
+            val targetPage = state.page?.currentPage ?: 1
+            // 跳回第 1 页滚至主楼顶部，跳往第 2 页及以上直接定位到回复筛选栏与目标页首条回复
+            val targetIndex = if (targetPage <= 1 || !capabilities.canFilterReplies) {
+                0
+            } else {
+                THREAD_REPLY_FILTER_ITEM_INDEX
+            }
+            listState.scrollToItem(targetIndex)
+            lastConsumedJumpNonce = state.pageJumpScrollNonce
         }
     }
 
-    LaunchedEffect(listState, state.posts.size, state.page?.hasMore) {
+    LaunchedEffect(listState, state.posts.size, state.page?.hasMore, state.pageJumpScrollNonce, lastConsumedJumpNonce) {
+        // 跳页滚动尚未完成时暂停触底分页，避免用上一页残留滚动位置误触发下一页加载
+        if (state.pageJumpScrollNonce > lastConsumedJumpNonce) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
             .collect { lastVisible ->
@@ -328,7 +351,7 @@ fun ThreadScreen(
                 },
                 actions = {
                     val page = state.page
-                    if (page != null && page.totalPage > 1) {
+                    if (capabilities.canRefresh && page != null && page.totalPage > 1) {
                         TextButton(
                             onClick = { showJumpPageDialog = true },
                             enabled = !state.isRefreshing && !state.isInitialLoading,
@@ -566,8 +589,13 @@ fun ThreadScreen(
     if (showJumpPageDialog) {
         val currentPage = state.page?.currentPage ?: 1
         val totalPage = (state.page?.totalPage ?: 1).coerceAtLeast(1)
-        var pageInput by remember(currentPage, totalPage) { mutableStateOf(currentPage.toString()) }
+        var pageInput by remember(showJumpPageDialog, currentPage, totalPage) { mutableStateOf("") }
         val parsedTarget = pageInput.trim().toIntOrNull()
+        val canSubmitInput = parsedTarget != null && parsedTarget in 1..totalPage
+        val submitTarget: (Int) -> Unit = { target ->
+            showJumpPageDialog = false
+            onJumpToPage(target.coerceIn(1, totalPage))
+        }
         AlertDialog(
             onDismissRequest = { showJumpPageDialog = false },
             title = { Text("跳转页码") },
@@ -576,41 +604,51 @@ fun ThreadScreen(
                     OutlinedTextField(
                         value = pageInput,
                         onValueChange = { input -> pageInput = input.filter(Char::isDigit).take(6) },
-                        label = { Text("输入页码（1 - $totalPage）") },
+                        label = { Text("输入目标页码（1 - $totalPage）") },
+                        placeholder = { Text("当前第 $currentPage 页") },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Go,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onGo = {
+                                parsedTarget?.takeIf { it in 1..totalPage }?.let(submitTarget)
+                            },
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         TextButton(
-                            onClick = {
-                                showJumpPageDialog = false
-                                onJumpToPage(1)
-                            },
-                            enabled = currentPage != 1,
+                            onClick = { submitTarget(1) },
+                            enabled = currentPage > 1,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
                         ) { Text("首页") }
                         TextButton(
-                            onClick = {
-                                showJumpPageDialog = false
-                                onJumpToPage(totalPage)
-                            },
-                            enabled = currentPage != totalPage,
-                        ) { Text("末页（$totalPage）") }
+                            onClick = { submitTarget(currentPage - 1) },
+                            enabled = currentPage > 1,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) { Text("上一页") }
+                        TextButton(
+                            onClick = { submitTarget(currentPage + 1) },
+                            enabled = currentPage < totalPage,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) { Text("下一页") }
+                        TextButton(
+                            onClick = { submitTarget(totalPage) },
+                            enabled = currentPage < totalPage,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) { Text("末页") }
                     }
                 }
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        parsedTarget?.let { target ->
-                            showJumpPageDialog = false
-                            onJumpToPage(target.coerceIn(1, totalPage))
-                        }
-                    },
-                    enabled = parsedTarget != null && parsedTarget in 1..totalPage,
+                    onClick = { parsedTarget?.let(submitTarget) },
+                    enabled = canSubmitInput,
                 ) { Text("跳转") }
             },
             dismissButton = {

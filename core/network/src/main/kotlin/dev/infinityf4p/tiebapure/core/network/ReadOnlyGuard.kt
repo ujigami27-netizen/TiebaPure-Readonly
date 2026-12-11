@@ -14,29 +14,41 @@ import okhttp3.Interceptor
 import okhttp3.Response
 
 /**
- * Network-layer guardrail that unconditionally blocks every Tieba write endpoint
- * before any bytes leave the device.
+ * 网络层只读护栏：在任何字节发出设备前，无条件拦截所有贴吧写入路径以及携带
+ * [WriteDispatchTracker] 写入传输标记的请求（涵盖重定向后的目标路径与路径变形）。
  */
 class ReadOnlyNetworkInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val path = request.url.encodedPath
-        if (isBlockedWritePath(path)) {
-            throw TiebaNetworkException.InvalidRequest("只读模式已拦截写入请求：$path")
+        val encodedPath = request.url.encodedPath
+        val decodedPath = "/" + request.url.pathSegments.filter(String::isNotEmpty).joinToString("/")
+        if (request.tag(WriteDispatchTracker::class.java) != null) {
+            throw TiebaNetworkException.InvalidRequest("只读模式已拦截写入传输请求：$encodedPath")
+        }
+        if (isBlockedWritePath(encodedPath) || isBlockedWritePath(decodedPath)) {
+            throw TiebaNetworkException.InvalidRequest("只读模式已拦截写入请求：$encodedPath")
         }
         return chain.proceed(request)
     }
 
     companion object {
+        private val duplicateSlashes = Regex("/+")
+
         private val blockedPaths: Set<String> = buildSet {
             TiebaEndpoint.All
                 .filter { it.access == EndpointAccess.AuthenticatedWrite }
-                .forEach { add(it.url.encodedPath) }
-            add("/mo/q/apubpost")
-            add("/mo/q/cooluploadpic")
+                .forEach { add(normalizePath(it.url.encodedPath)) }
+            add(normalizePath("/mo/q/apubpost"))
+            add(normalizePath("/mo/q/cooluploadpic"))
         }
 
-        fun isBlockedWritePath(encodedPath: String): Boolean = encodedPath in blockedPaths
+        internal fun normalizePath(encodedPath: String): String {
+            val collapsed = encodedPath.trim().replace(duplicateSlashes, "/")
+            val withoutTrailingSlash = if (collapsed.length > 1) collapsed.trimEnd('/') else collapsed
+            return withoutTrailingSlash.lowercase()
+        }
+
+        fun isBlockedWritePath(encodedPath: String): Boolean = normalizePath(encodedPath) in blockedPaths
     }
 }
 

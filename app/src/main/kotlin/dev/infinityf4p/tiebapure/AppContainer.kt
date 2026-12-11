@@ -42,6 +42,10 @@ class AppContainer(context: Context) {
     )
     val database = TiebaPureDatabase.getInstance(appContext)
     val readerFonts = AppReaderFontStore(appContext)
+    private val blocklistSnapshotCache = SharedBlocklistSnapshotCache(
+        blocklistEntities = database.blocklistDao().observeAll(),
+        scope = applicationScope,
+    )
 
     private val requestBuilder = TiebaRequestBuilder(deviceProfile(appContext))
     private val transport = TiebaTransport(TiebaHttpClientFactory.create(readOnly = true))
@@ -87,6 +91,7 @@ class AppContainer(context: Context) {
         mutationRepository = mutationRepository,
         settings = { currentSettings.value },
         applicationScope = applicationScope,
+        blocklistCache = blocklistSnapshotCache,
     )
     val accountFeatures = AppAccountFeatureRepositories(
         account = account,
@@ -100,6 +105,7 @@ class AppContainer(context: Context) {
         authenticationRepository = authenticationRepository,
         accountRepository = accountRepository,
         mutationRepository = mutationRepository,
+        blocklistCache = blocklistSnapshotCache,
     )
     val settingsRepository = AppSettingsRepository(settings, database, readerFonts)
     val settingsAccountActions = AppSettingsAccountActions(
@@ -128,9 +134,8 @@ class AppContainer(context: Context) {
                 settings.setReadingPreferences(persisted.reading.copy(fontFamily = ReaderFontFamily.System))
             }
         }
-        applicationScope.launch { composerRepository.repairStorage() }
+        // 纯只读版本不启用草稿箱与自动签到，避免冷启动扫描草稿存储
         applicationScope.launch { savedThreads.repairStorage() }
-        // Pure read-only build: automatic forum sign-in is disabled.
     }
 
     fun stageProfileEdit(profile: UserProfile?) {

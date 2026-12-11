@@ -681,30 +681,65 @@ private fun BlocklistEntryRow(entry: BlocklistEntry, onRemove: (BlocklistEntry) 
 fun AboutSettingsScreen(
     info: SettingsAboutInfo,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
     onOpenUrl: (String) -> Unit,
 ) {
+    val appTitle = if (readOnly) "TiebaPure ReadOnly" else "TiebaPure"
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        item { ReaderSectionHeader("TiebaPure") }
+        item { ReaderSectionHeader(appTitle) }
         item {
             Column(
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("TiebaPure", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Text(appTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text("版本 ${info.versionName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("以浏览为主的非官方百度贴吧客户端；登录后支持关注、点赞，以及实验性的发帖与回复。与百度公司及贴吧官方无隶属、授权或认可关系。")
+                Text(
+                    if (readOnly) {
+                        "以纯粹阅读为主的非官方百度贴吧只读客户端；已从网络层与界面禁用了发帖、回帖、点赞、关注、云端收藏与签到等写入操作。与百度公司及贴吧官方无隶属、授权或认可关系。"
+                    } else {
+                        "以浏览为主的非官方百度贴吧客户端；登录后支持关注、点赞，以及实验性的发帖与回复。与百度公司及贴吧官方无隶属、授权或认可关系。"
+                    },
+                )
             }
         }
         item { ReaderSectionHeader("项目") }
         item {
             SettingsSectionSurface {
                 Column {
-                    ReaderNavigationRow("检查更新", icon = Icons.Outlined.Refresh, subtitle = "前往 GitHub Releases 获取新版") { onOpenUrl(info.releasesUrl) }
-                    ReaderNavigationRow("查看源代码", icon = Icons.Outlined.Link) { onOpenUrl(info.projectUrl) }
-                    ReaderNavigationRow("项目作者", subtitle = "infinityf4p") { onOpenUrl(info.authorUrl) }
+                    if (readOnly) {
+                        ReaderNavigationRow(
+                            title = "检查更新",
+                            icon = Icons.Outlined.Refresh,
+                            subtitle = "前往 TiebaPure-Readonly Releases 获取新版",
+                        ) { onOpenUrl(info.releasesUrl) }
+                        ReaderNavigationRow(
+                            title = "查看源代码",
+                            icon = Icons.Outlined.Link,
+                            subtitle = "TiebaPure-Readonly",
+                        ) { onOpenUrl(info.projectUrl) }
+                        ReaderNavigationRow(
+                            title = "分支维护",
+                            subtitle = info.authorName,
+                        ) { onOpenUrl(info.authorUrl) }
+                        info.upstreamProjectUrl?.let { upstreamUrl ->
+                            val upstreamSubtitle = info.upstreamAuthorName
+                                ?.takeIf(String::isNotBlank)
+                                ?.let { "TiebaPure-Android ($it)" }
+                                ?: "TiebaPure-Android"
+                            ReaderNavigationRow(
+                                title = "上游项目",
+                                icon = Icons.Outlined.Link,
+                                subtitle = upstreamSubtitle,
+                            ) { onOpenUrl(upstreamUrl) }
+                        }
+                    } else {
+                        ReaderNavigationRow("查看源代码", icon = Icons.Outlined.Link) { onOpenUrl(info.projectUrl) }
+                        ReaderNavigationRow("项目作者", subtitle = info.authorName) { onOpenUrl(info.authorUrl) }
+                    }
                 }
             }
         }
@@ -720,7 +755,11 @@ fun AboutSettingsScreen(
         item { ReaderSectionHeader("本机数据") }
         item {
             Text(
-                "阅读偏好、功能开关、屏蔽规则和草稿保存在本机。卸载应用或清除应用数据后，这些内容会被删除。",
+                if (readOnly) {
+                    "阅读偏好、本地保存的帖子、浏览历史与屏蔽规则保存在本机。卸载应用或清除应用数据后，这些内容会被删除。"
+                } else {
+                    "阅读偏好、功能开关、屏蔽规则和草稿保存在本机。卸载应用或清除应用数据后，这些内容会被删除。"
+                },
                 modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )

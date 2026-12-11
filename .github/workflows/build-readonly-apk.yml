@@ -4,12 +4,27 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish signed APK to GitHub Releases'
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to check out and build'
+        type: string
+        default: 'main'
+      publish_release:
+        description: 'Publish signed APK to GitHub Releases'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -17,7 +32,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          fetch-depth: 0
 
       - name: Set up Temurin JDK 17
         uses: actions/setup-java@v4
@@ -50,9 +69,7 @@ jobs:
           if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
             echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
-            echo "store_password=$STORE_PASS" >> "$GITHUB_OUTPUT"
-            echo "key_alias=$KEY_ALIAS" >> "$GITHUB_OUTPUT"
-            echo "key_password=$KEY_PASS" >> "$GITHUB_OUTPUT"
+            echo "use_secrets=true" >> "$GITHUB_OUTPUT"
           else
             keytool -genkeypair -v \
               -keystore "$KEYSTORE_PATH" \
@@ -64,51 +81,109 @@ jobs:
               -validity 10000 \
               -dname "CN=TiebaPure ReadOnly, OU=Personal, O=TiebaPure, L=Local, ST=Local, C=CN"
             echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
-            echo "store_password=tiebapure-readonly" >> "$GITHUB_OUTPUT"
-            echo "key_alias=tiebapure-readonly" >> "$GITHUB_OUTPUT"
-            echo "key_password=tiebapure-readonly" >> "$GITHUB_OUTPUT"
+            echo "use_secrets=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Signing Secrets not configured; generated ephemeral keystore. APK cannot overwrite previously installed builds."
           fi
 
-      - name: Run unit tests and build signed ReadOnly Release APK
+      - name: Run unit tests, release lint, and build signed ReadOnly APK
         env:
           TIEBAPURE_ANDROID_KEYSTORE: ${{ steps.signing.outputs.keystore_path }}
-          TIEBAPURE_ANDROID_STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
-          TIEBAPURE_ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
-          TIEBAPURE_ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
+          TIEBAPURE_ANDROID_STORE_PASSWORD: ${{ steps.signing.outputs.use_secrets == 'true' && secrets.TIEBAPURE_ANDROID_STORE_PASSWORD || 'tiebapure-readonly' }}
+          TIEBAPURE_ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.use_secrets == 'true' && secrets.TIEBAPURE_ANDROID_KEY_ALIAS || 'tiebapure-readonly' }}
+          TIEBAPURE_ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.use_secrets == 'true' && secrets.TIEBAPURE_ANDROID_KEY_PASSWORD || 'tiebapure-readonly' }}
         run: |
-          ./gradlew --no-daemon --stacktrace test assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk
-          sha256sum app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk > app/build/outputs/apk/release/TiebaPure-ReadOnly-SHA256SUMS.txt
+          ./gradlew --no-daemon --stacktrace test lintRelease assembleRelease
 
-      - name: Upload signed ReadOnly APK
+      - name: Verify signed ReadOnly APK, R8 seeds, and license assets
+        id: verify
+        run: |
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          OUTPUT_APK="app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk"
+          R8_SEEDS="app/build/outputs/mapping/release/seeds.txt"
+
+          test -s "$RELEASE_APK"
+          test -s "$R8_SEEDS"
+
+          grep -Fq 'tieba.CommonRequestOuterClass$CommonRequest: int ClientType_' "$R8_SEEDS"
+          grep -Fq 'tieba.CommonRequestOuterClass$CommonRequest: java.lang.String ClientVersion_' "$R8_SEEDS"
+
+          for license in \
+            GPL-3.0-only.txt \
+            Apache-2.0.txt \
+            Protocol-Buffers-BSD-3-Clause.txt \
+            THIRD_PARTY_NOTICES.md; do
+            unzip -Z1 "$RELEASE_APK" | grep -Fxq "assets/licenses/$license"
+          done
+
+          "$ANDROID_SDK_ROOT/build-tools/36.0.0/apksigner" verify --verbose "$RELEASE_APK"
+
+          cp "$RELEASE_APK" "$OUTPUT_APK"
+          (cd app/build/outputs/apk/release && sha256sum TiebaPure-ReadOnly-release.apk > TiebaPure-ReadOnly-SHA256SUMS.txt)
+          TARGET_SHA="$(git rev-parse HEAD)"
+          echo "target_sha=$TARGET_SHA" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${TARGET_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed ReadOnly APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TiebaPure-ReadOnly-APK-${{ github.sha }}
+          name: TiebaPure-ReadOnly-APK-${{ steps.verify.outputs.short_sha }}
           if-no-files-found: error
           retention-days: 30
           path: |
             app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk
             app/build/outputs/apk/release/TiebaPure-ReadOnly-SHA256SUMS.txt
+
       - name: Publish GitHub Release
+        if: ${{ github.event_name == 'push' || inputs.publish_release }}
         env:
-        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      run: |
-        SHORT_SHA="${GITHUB_SHA::7}"
-        VERSION_NAME=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)"/\1/')
-        TAG="readonly-${VERSION_NAME:-build}-${SHORT_SHA}"
-        TITLE="TiebaPure ReadOnly ${VERSION_NAME:-} (${SHORT_SHA})"
-        NOTES="Automated signed ReadOnly Release APK built from commit \`${GITHUB_SHA}\`."
-        if gh release view "$TAG" >/dev/null 2>&1; then
-          gh release upload "$TAG" \
-            app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk \
-            app/build/outputs/apk/release/TiebaPure-ReadOnly-SHA256SUMS.txt \
-            --clobber
-            else
-              gh release create "$TAG" \
-                app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk \
-                app/build/outputs/apk/release/TiebaPure-ReadOnly-SHA256SUMS.txt \
-                --target "${GITHUB_SHA}" \
-                --title "$TITLE" \
-                --notes "$NOTES" \
-                --latest
-                fi
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          USE_SECRETS: ${{ steps.signing.outputs.use_secrets }}
+        run: |
+          TARGET_SHA="$(git rev-parse HEAD)"
+          SHORT_SHA="${TARGET_SHA::7}"
+          VERSION_NAME="$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)"/\1/')"
+          VERSION_CODE="$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | sed -E 's/[^0-9]//g')"
+          UPSTREAM_TAG="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo 'unknown')"
+          APK_SHA256="$(awk '{print $1}' app/build/outputs/apk/release/TiebaPure-ReadOnly-SHA256SUMS.txt)"
+          TAG="readonly-${VERSION_NAME:-build}-${SHORT_SHA}"
+          TITLE="TiebaPure ReadOnly ${VERSION_NAME:-build} (${SHORT_SHA})"
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+
+          if [ "$USE_SECRETS" = "true" ]; then
+            SIGNING_NOTE="已使用固定签名证书签名，支持覆盖安装旧版。"
+          else
+            SIGNING_NOTE="⚠️ 当前未配置 4 个固定签名 Secrets，使用临时证书签名，无法覆盖安装旧版（需卸载旧版后安装，或在仓库 Secrets 配置固定 keystore）。"
+          fi
+
+          {
+            echo "## TiebaPure ReadOnly ${VERSION_NAME:-build} (versionCode ${VERSION_CODE:-unknown})"
+            echo ""
+            echo "- **应用包名**：\`dev.infinityf4p.tiebapure.readonly\`（可与原版 TiebaPure 独立共存）"
+            echo "- **上游基线**：\`${UPSTREAM_TAG}\`（\`infinityf4p/TiebaPure-Android\`）"
+            echo "- **构建提交**：\`${TARGET_SHA}\`"
+            echo "- **签名状态**：${SIGNING_NOTE}"
+            echo "- **APK SHA-256**：\`${APK_SHA256}\`"
+            echo ""
+            echo "### 最近变更"
+            git log -n 8 --no-merges --pretty=format:'- `%h` %s'
+            echo ""
+          } > "$NOTES_FILE"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk \
+              app/build/outputs/apk/release/TiebaPure-ReadOnly-SHA256SUMS.txt \
+              --clobber
+            gh release edit "$TAG" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          else
+            gh release create "$TAG" \
+              app/build/outputs/apk/release/TiebaPure-ReadOnly-release.apk \
+              app/build/outputs/apk/release/TiebaPure-ReadOnly-SHA256SUMS.txt \
+              --target "$TARGET_SHA" \
+              --title "$TITLE" \
+              --notes-file "$NOTES_FILE" \
+              --latest
+          fi

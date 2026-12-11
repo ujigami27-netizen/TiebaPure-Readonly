@@ -81,7 +81,7 @@ class AppSettingsRepository(
         entities.mapNotNull { entity ->
             val kind = BlocklistEntryKind.entries.firstOrNull { it.name == entity.kind } ?: return@mapNotNull null
             BlocklistPolicy.normalize(BlocklistEntry(kind, entity.value, entity.numericId))
-        }
+        }.distinctBy(BlocklistEntry::identity)
     }
 
     override val readerFonts = readerFontStore.entries
@@ -125,7 +125,17 @@ class AppSettingsRepository(
 
     override suspend fun removeBlocklistEntry(value: BlocklistEntry) {
         val normalized = BlocklistPolicy.normalize(value) ?: return
-        blocklistDao.remove(normalized.kind.name, normalized.identity)
+        val isUppercaseRegexKeyword = normalized.kind == BlocklistEntryKind.Keyword &&
+            normalized.value.length > 2 &&
+            normalized.value.startsWith("/") &&
+            normalized.value.endsWith("/") &&
+            normalized.value != normalized.value.lowercase()
+        if (isUppercaseRegexKeyword) {
+            // 兼容旧版以小写 identity 存储的大写正则规则，按精确 value 同步清理且不误删不同大小写规则
+            blocklistDao.removeByIdentityOrValue(normalized.kind.name, normalized.identity, normalized.value)
+        } else {
+            blocklistDao.remove(normalized.kind.name, normalized.identity)
+        }
     }
 
     override suspend fun clearBlocklist(kind: BlocklistEntryKind) = blocklistDao.clear(kind.name)

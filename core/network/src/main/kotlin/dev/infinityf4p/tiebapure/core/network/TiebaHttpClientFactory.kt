@@ -25,7 +25,6 @@ object TiebaHttpClientFactory {
     ): OkHttpClient {
         require(maximumResponseBytes > 0)
         return OkHttpClient.Builder()
-            .apply { if (readOnly) addInterceptor(ReadOnlyNetworkInterceptor()) }
             .cookieJar(CookieJar.NO_COOKIES)
             // A mutation may have reached Tieba before a connection failure.
             // Retrying below the repository would risk duplicate writes.
@@ -41,7 +40,8 @@ object TiebaHttpClientFactory {
             // decoded stream, not only to a potentially tiny gzip payload.
             .addInterceptor(ResponseSizeLimitInterceptor(maximumResponseBytes))
             .apply(configure)
-            // These invariants cannot be relaxed by the optional configuration block.
+            // 不可被外部配置放宽的不变式：只读拦截置于重定向与自定义拦截器之后，确保原始请求与 3xx 重定向目标均被拦截
+            .apply { if (readOnly) addInterceptor(ReadOnlyNetworkInterceptor()) }
             .cookieJar(CookieJar.NO_COOKIES)
             .retryOnConnectionFailure(false)
             .followRedirects(false)

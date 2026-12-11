@@ -1,52 +1,271 @@
 name: Sync Upstream (TiebaPure-Android)
 
 on:
+  schedule:
+    # 每日 UTC 02:00（北京时间 10:00）自动检测上游更新
+    - cron: '0 2 * * *'
   workflow_dispatch:
     inputs:
       upstream_branch:
         description: 'Upstream branch to sync from infinityf4p/TiebaPure-Android'
         required: true
         default: 'main'
+      auto_merge:
+        description: 'Auto-merge to main and publish Release when conflict-free and all checks pass'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
   pull-requests: write
+  issues: write
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
 
 jobs:
   sync-upstream:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      merged_to_main: ${{ steps.finalize.outputs.merged_to_main }}
+      synced_sha: ${{ steps.finalize.outputs.synced_sha }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
-      - name: Fetch upstream and open sync PR
+      - name: Fetch upstream and attempt merge
+        id: merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          UPSTREAM_BRANCH: ${{ inputs.upstream_branch }}
+          UPSTREAM_BRANCH: ${{ inputs.upstream_branch || 'main' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream https://github.com/infinityf4p/TiebaPure-Android.git
-          git fetch upstream "$UPSTREAM_BRANCH"
+
+          if git remote get-url upstream >/dev/null 2>&1; then
+            git remote set-url upstream https://github.com/infinityf4p/TiebaPure-Android.git
+          else
+            git remote add upstream https://github.com/infinityf4p/TiebaPure-Android.git
+          fi
+
+          git fetch upstream "$UPSTREAM_BRANCH" --tags
 
           if git merge-base --is-ancestor "upstream/$UPSTREAM_BRANCH" HEAD; then
             echo "Already up to date with upstream/$UPSTREAM_BRANCH."
+            echo "has_updates=false" >> "$GITHUB_OUTPUT"
+            echo "needs_verify=false" >> "$GITHUB_OUTPUT"
+            echo "has_conflicts=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          SYNC_BRANCH="sync/upstream-$(date -u +%Y%m%d-%H%M)"
-          git checkout -b "$SYNC_BRANCH"
+          UPSTREAM_SHA="$(git rev-parse "upstream/$UPSTREAM_BRANCH")"
+          UPSTREAM_SHORT="${UPSTREAM_SHA::7}"
+          COMMITS_FILE="$RUNNER_TEMP/upstream-commits.md"
+          git log --oneline "HEAD..upstream/$UPSTREAM_BRANCH" > "$COMMITS_FILE"
+
+          echo "has_updates=true" >> "$GITHUB_OUTPUT"
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+          echo "upstream_short=$UPSTREAM_SHORT" >> "$GITHUB_OUTPUT"
+
           if git merge --no-edit "upstream/$UPSTREAM_BRANCH"; then
-            git push origin "$SYNC_BRANCH"
+            echo "Clean merge succeeded against upstream/$UPSTREAM_BRANCH ($UPSTREAM_SHORT)."
+            echo "needs_verify=true" >> "$GITHUB_OUTPUT"
+            echo "has_conflicts=false" >> "$GITHUB_OUTPUT"
+          else
+            CONFLICTS_FILE="$RUNNER_TEMP/merge-conflicts.txt"
+            git diff --name-only --diff-filter=U > "$CONFLICTS_FILE"
+            git merge --abort
+
+            echo "needs_verify=false" >> "$GITHUB_OUTPUT"
+            echo "has_conflicts=true" >> "$GITHUB_OUTPUT"
+
+            gh label create "upstream-conflict" \
+              --color "D93F0B" \
+              --description "Automated upstream sync encountered merge conflicts" >/dev/null 2>&1 || true
+
+            ISSUE_BODY="$RUNNER_TEMP/conflict-issue.md"
+            {
+              echo "自动同步上游 \`infinityf4p/TiebaPure-Android:${UPSTREAM_BRANCH}\`（\`${UPSTREAM_SHORT}\`）时遇到合并冲突，需要人工在本地解决。"
+              echo ""
+              echo "### 冲突文件"
+              sed 's/^/- `/' "$CONFLICTS_FILE" | sed 's/$/`/'
+              echo ""
+              echo "### 上游新增提交"
+              sed 's/^/- /' "$COMMITS_FILE"
+              echo ""
+              echo "### 本地解决命令"
+              echo '```bash'
+              echo "git fetch upstream ${UPSTREAM_BRANCH} --tags"
+              echo "git merge upstream/${UPSTREAM_BRANCH}"
+              echo "# 解决冲突后执行全量验证："
+              echo "./gradlew --no-daemon test lintRelease assembleRelease"
+              echo '```'
+            } > "$ISSUE_BODY"
+
+            EXISTING_ISSUE="$(gh issue list --state open --label upstream-conflict --json number --jq '.[0].number // empty')"
+            if [ -n "$EXISTING_ISSUE" ]; then
+              gh issue edit "$EXISTING_ISSUE" \
+                --title "chore: 上游同步冲突待解决 (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
+                --body-file "$ISSUE_BODY"
+            else
+              gh issue create \
+                --label "upstream-conflict" \
+                --title "chore: 上游同步冲突待解决 (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
+                --body-file "$ISSUE_BODY"
+            fi
+
+            echo "::error::Merge conflicts detected when syncing upstream/$UPSTREAM_BRANCH. See GitHub Issue for conflicted files."
+            exit 1
+          fi
+
+      - name: Set up Temurin JDK 17
+        if: steps.merge.outputs.needs_verify == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          check-latest: false
+
+      - name: Set up Gradle
+        if: steps.merge.outputs.needs_verify == 'true'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: true
+
+      - name: Set up Android SDK 36
+        if: steps.merge.outputs.needs_verify == 'true'
+        uses: android-actions/setup-android@v4.0.4
+        with:
+          cmdline-tools-version: 14742923
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Verify merged tree (unit tests, release lint, assembleRelease)
+        if: steps.merge.outputs.needs_verify == 'true'
+        id: verify
+        continue-on-error: true
+        run: |
+          ./gradlew --no-daemon --stacktrace test lintRelease assembleRelease
+
+      - name: Push to main or open/update sync PR
+        id: finalize
+        if: steps.merge.outputs.needs_verify == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_BRANCH: ${{ inputs.upstream_branch || 'main' }}
+          UPSTREAM_SHORT: ${{ steps.merge.outputs.upstream_short }}
+          AUTO_MERGE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.auto_merge) || 'true' }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          SYNC_BRANCH="sync/upstream"
+          COMMITS_FILE="$RUNNER_TEMP/upstream-commits.md"
+
+          if [ "$VERIFY_OUTCOME" = "success" ] && [ "$AUTO_MERGE" = "true" ]; then
+            WORKFLOW_CHANGES="$(git diff --name-only HEAD~1..HEAD -- .github/workflows/ || true)"
+            if [ -n "$WORKFLOW_CHANGES" ]; then
+              gh label create "upstream-conflict" \
+                --color "D93F0B" \
+                --description "Automated upstream sync requires manual action" >/dev/null 2>&1 || true
+
+              ISSUE_BODY="$RUNNER_TEMP/workflow-change-issue.md"
+              {
+                echo "上游 \`infinityf4p/TiebaPure-Android:${UPSTREAM_BRANCH}\`（\`${UPSTREAM_SHORT}\`）已无冲突合并且通过全量验证，但包含 \`.github/workflows/\` 变更。"
+                echo ""
+                echo "由于 GitHub 安全限制，默认 \`GITHUB_TOKEN\` 无权推送工作流文件变更，请在本地执行以下命令完成同步："
+                echo ""
+                echo "### 涉及的工作流文件"
+                printf '%s\n' "$WORKFLOW_CHANGES" | sed 's/^/- `/' | sed 's/$/`/'
+                echo ""
+                echo '```bash'
+                echo "git fetch upstream ${UPSTREAM_BRANCH} --tags"
+                echo "git merge upstream/${UPSTREAM_BRANCH}"
+                echo "git push origin main --tags"
+                echo '```'
+              } > "$ISSUE_BODY"
+
+              EXISTING_ISSUE="$(gh issue list --state open --label upstream-conflict --json number --jq '.[0].number // empty')"
+              if [ -n "$EXISTING_ISSUE" ]; then
+                gh issue edit "$EXISTING_ISSUE" \
+                  --title "chore: 上游含工作流变更需本地推送 (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
+                  --body-file "$ISSUE_BODY"
+              else
+                gh issue create \
+                  --label "upstream-conflict" \
+                  --title "chore: 上游含工作流变更需本地推送 (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
+                  --body-file "$ISSUE_BODY"
+              fi
+              echo "merged_to_main=false" >> "$GITHUB_OUTPUT"
+              echo "::warning::Upstream updated .github/workflows/; created/updated Issue for local push."
+              exit 0
+            fi
+
+            git push origin HEAD:main
+            for tag in $(git tag --list 'v*' --merged "upstream/$UPSTREAM_BRANCH"); do
+              if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+                git push origin "refs/tags/$tag"
+              fi
+            done
+
+            EXISTING_PR="$(gh pr list --state open --head "$SYNC_BRANCH" --json number --jq '.[0].number // empty')"
+            if [ -n "$EXISTING_PR" ]; then
+              gh pr close "$EXISTING_PR" --comment "上游变更（\`${UPSTREAM_SHORT}\`）已通过全量验证并自动合入 \`main\`。" --delete-branch || true
+            fi
+
+            EXISTING_ISSUE="$(gh issue list --state open --label upstream-conflict --json number --jq '.[0].number // empty')"
+            if [ -n "$EXISTING_ISSUE" ]; then
+              gh issue close "$EXISTING_ISSUE" --comment "上游同步（\`${UPSTREAM_SHORT}\`）已无冲突合入 \`main\`。" || true
+            fi
+
+            echo "merged_to_main=true" >> "$GITHUB_OUTPUT"
+            echo "synced_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git push --force origin "HEAD:refs/heads/$SYNC_BRANCH"
+
+          PR_BODY="$RUNNER_TEMP/sync-pr.md"
+          {
+            echo "自动同步上游 \`infinityf4p/TiebaPure-Android:${UPSTREAM_BRANCH}\`（\`${UPSTREAM_SHORT}\`）。"
+            echo ""
+            if [ "$VERIFY_OUTCOME" != "success" ]; then
+              echo "> [!WARNING]"
+              echo "> 合并无冲突，但自动验证（\`test lintRelease assembleRelease\`）未通过，已暂停自动合入 \`main\`，请查看本次工作流日志修复后合并。"
+            else
+              echo "> 已通过 \`test lintRelease assembleRelease\` 全量验证（本次以手动审核模式运行，未自动合入 \`main\`）。"
+            fi
+            echo ""
+            echo "### 上游新增提交"
+            sed 's/^/- /' "$COMMITS_FILE"
+          } > "$PR_BODY"
+
+          EXISTING_PR="$(gh pr list --state open --head "$SYNC_BRANCH" --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" \
+              --title "chore: sync upstream TiebaPure-Android (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
+              --body-file "$PR_BODY"
+          else
             gh pr create \
               --base main \
               --head "$SYNC_BRANCH" \
-              --title "chore: sync upstream TiebaPure-Android ($UPSTREAM_BRANCH)" \
-              --body "Automated sync from \`infinityf4p/TiebaPure-Android:$UPSTREAM_BRANCH\`. Please verify unit tests and read-only guardrails before merging."
-          else
-            echo "::warning::Merge conflicts detected when syncing upstream/$UPSTREAM_BRANCH. Resolve conflicts locally against upstream/$UPSTREAM_BRANCH."
-            git status -s
+              --title "chore: sync upstream TiebaPure-Android (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
+              --body-file "$PR_BODY"
+          fi
+
+          echo "merged_to_main=false" >> "$GITHUB_OUTPUT"
+          if [ "$VERIFY_OUTCOME" != "success" ]; then
             exit 1
           fi
+
+  publish-readonly-release:
+    needs: sync-upstream
+    if: ${{ needs.sync-upstream.outputs.merged_to_main == 'true' }}
+    uses: ./.github/workflows/build-readonly-apk.yml
+    with:
+      ref: ${{ needs.sync-upstream.outputs.synced_sha }}
+      publish_release: true
+    secrets: inherit

@@ -60,6 +60,9 @@ data class SettingsAboutInfo(
     val licenseUrl: String = "https://www.gnu.org/licenses/gpl-3.0.html",
     val protobufLicenseUrl: String = "https://github.com/protocolbuffers/protobuf/blob/main/LICENSE",
     val releasesUrl: String = "https://github.com/ujigami27-netizen/TiebaPure-Readonly/releases",
+    val authorName: String = "infinityf4p",
+    val upstreamProjectUrl: String? = null,
+    val upstreamAuthorName: String? = null,
 )
 
 internal fun canAddBlocklistEntry(

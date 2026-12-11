@@ -655,6 +655,167 @@ class ThreadViewModelTest {
         advanceUntilIdle()
         assertEquals(1, repository.savedPositions.size)
     }
+
+    @Test
+    fun jumpToPageLoadsClampedTargetPageAndAdvancesScrollNonce() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository()
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 2u, page = 1, hasMore = true).copy(totalPage = 5),
+        )
+        advanceUntilIdle()
+
+        viewModel.jumpToPage(99)
+        runCurrent()
+        val jumpCall = repository.threadCalls.last()
+        assertEquals(5, jumpCall.page)
+        assertTrue(viewModel.state.value.isRefreshing)
+
+        jumpCall.result.complete(
+            controllableThreadPage(replyId = 50u, page = 5, hasMore = false).copy(totalPage = 5),
+        )
+        advanceUntilIdle()
+
+        assertEquals(5, viewModel.state.value.page?.currentPage)
+        assertEquals(listOf(50uL), viewModel.state.value.posts.map(Post::id))
+        assertEquals(1, viewModel.state.value.pageJumpScrollNonce)
+        assertNull(viewModel.state.value.failedJumpPage)
+        assertNull(viewModel.state.value.actionErrorMessage)
+    }
+
+    @Test
+    fun jumpToPageFailureExposesActionErrorAndRetriesTargetPage() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository()
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 2u, page = 1, hasMore = true).copy(totalPage = 4),
+        )
+        advanceUntilIdle()
+
+        viewModel.jumpToPage(3)
+        runCurrent()
+        repository.threadCalls.last().result.completeExceptionally(IllegalStateException("网络超时"))
+        advanceUntilIdle()
+
+        assertFalse(viewModel.state.value.isRefreshing)
+        assertEquals(3, viewModel.state.value.failedJumpPage)
+        assertEquals("网络超时", viewModel.state.value.errorMessage)
+        assertTrue(viewModel.state.value.actionErrorMessage.orEmpty().contains("跳转第 3 页失败"))
+
+        viewModel.clearActionError()
+        assertNull(viewModel.state.value.actionErrorMessage)
+        assertEquals(3, viewModel.state.value.failedJumpPage)
+
+        viewModel.retry()
+        runCurrent()
+        val retryCall = repository.threadCalls.last()
+        assertEquals(3, retryCall.page)
+        retryCall.result.complete(
+            controllableThreadPage(replyId = 30u, page = 3, hasMore = true).copy(totalPage = 4),
+        )
+        advanceUntilIdle()
+
+        assertEquals(3, viewModel.state.value.page?.currentPage)
+        assertEquals(listOf(30uL), viewModel.state.value.posts.map(Post::id))
+        assertNull(viewModel.state.value.failedJumpPage)
+        assertNull(viewModel.state.value.errorMessage)
+    }
+
+    @Test
+    fun jumpToPageAllowsRelocatingCurrentPageAfterAccumulatedPagination() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository()
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 2u, page = 1, hasMore = true).copy(totalPage = 3),
+        )
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        runCurrent()
+        repository.threadCalls.last().result.complete(
+            controllableThreadPage(replyId = 20u, page = 2, hasMore = true).copy(totalPage = 3),
+        )
+        advanceUntilIdle()
+        assertEquals(listOf(2uL, 20uL), viewModel.state.value.posts.map(Post::id))
+
+        // 累计加载了第 1~2 页后显式跳转到第 2 页，应允许重新加载干净的第 2 页
+        viewModel.jumpToPage(2)
+        runCurrent()
+        val jumpCall = repository.threadCalls.last()
+        assertEquals(2, jumpCall.page)
+        jumpCall.result.complete(
+            controllableThreadPage(replyId = 21u, page = 2, hasMore = true).copy(totalPage = 3),
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf(21uL), viewModel.state.value.posts.map(Post::id))
+        val callCountBeforeNoOp = repository.threadCalls.size
+
+        // 当前已处于干净单页且无报错时，再次跳到同一页应直接短路
+        viewModel.jumpToPage(2)
+        advanceUntilIdle()
+        assertEquals(callCountBeforeNoOp, repository.threadCalls.size)
+    }
+
+    @Test
+    fun refreshClearsPendingFailedJumpTarget() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository()
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 2u, page = 1, hasMore = true).copy(totalPage = 3),
+        )
+        advanceUntilIdle()
+
+        viewModel.jumpToPage(3)
+        runCurrent()
+        repository.threadCalls.last().result.completeExceptionally(IllegalStateException("跳页失败"))
+        advanceUntilIdle()
+        assertEquals(3, viewModel.state.value.failedJumpPage)
+
+        viewModel.refresh()
+        runCurrent()
+        val refreshCall = repository.threadCalls.last()
+        assertEquals(1, refreshCall.page)
+        assertNull(viewModel.state.value.failedJumpPage)
+        refreshCall.result.complete(
+            controllableThreadPage(replyId = 5u, page = 1, hasMore = true).copy(totalPage = 3),
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.state.value.page?.currentPage)
+        assertEquals(listOf(5uL), viewModel.state.value.posts.map(Post::id))
+    }
+
+    @Test
+    fun jumpToPageFallsBackWhenServerReturnsZeroPageNumbers() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository()
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 2u, page = 1, hasMore = true).copy(totalPage = 5),
+        )
+        advanceUntilIdle()
+
+        viewModel.jumpToPage(3)
+        runCurrent()
+        repository.threadCalls.last().result.complete(
+            controllableThreadPage(replyId = 30u, page = 3, hasMore = false).copy(
+                currentPage = 0,
+                totalPage = 0,
+                hasMore = false,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(3, viewModel.state.value.page?.currentPage)
+        assertEquals(5, viewModel.state.value.page?.totalPage)
+        assertTrue(viewModel.state.value.page?.hasMore == true)
+        assertEquals(1, viewModel.state.value.pageJumpScrollNonce)
+    }
 }
 
 private class ControllableThreadRepository : ThreadRepository {

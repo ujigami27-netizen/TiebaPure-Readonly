@@ -70,6 +70,7 @@ enum class AccountDestination {
 fun MeRoute(
     viewModel: MeViewModel,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
     onLogin: () -> Unit,
     onOpen: (AccountDestination) -> Unit,
 ) {
@@ -77,6 +78,7 @@ fun MeRoute(
     MeScreen(
         state = state,
         modifier = modifier,
+        readOnly = readOnly,
         onLogin = onLogin,
         onOpen = onOpen,
         onSwitchAccount = viewModel::switchAccount,
@@ -89,6 +91,7 @@ fun MeRoute(
 fun MeScreen(
     state: MeUiState,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
     onLogin: () -> Unit,
     onOpen: (AccountDestination) -> Unit,
     onSwitchAccount: (String) -> Unit,
@@ -193,7 +196,10 @@ fun MeScreen(
             AccountSectionSurface {
                 Column {
                     ReaderNavigationRow("设置", icon = Icons.Outlined.Settings) { onOpen(AccountDestination.Settings) }
-                    ReaderNavigationRow("关于 TiebaPure", icon = Icons.Outlined.Info) { onOpen(AccountDestination.About) }
+                    ReaderNavigationRow(
+                        title = if (readOnly) "关于 TiebaPure ReadOnly" else "关于 TiebaPure",
+                        icon = Icons.Outlined.Info,
+                    ) { onOpen(AccountDestination.About) }
                 }
             }
         }

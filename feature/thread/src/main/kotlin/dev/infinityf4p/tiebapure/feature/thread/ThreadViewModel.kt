@@ -38,6 +38,7 @@ data class ThreadUiState(
     val isCollectionOutcomeUnknown: Boolean = false,
     val actionErrorMessage: String? = null,
     val pageJumpScrollNonce: Int = 0,
+    val failedJumpPage: Int? = null,
 )
 
 data class SubpostUiState(
@@ -88,6 +89,7 @@ class ThreadViewModel(
     private var pendingInitialPostId = initialPostId?.takeIf { it > 0uL }
     private var failedLoadOperation: ThreadLoadOperation? = null
     private var pendingJumpPage: Int? = null
+    private var loadedStartPage: Int = 1
 
     init {
         require(threadId > 0) { "threadId must be positive" }
@@ -115,7 +117,11 @@ class ThreadViewModel(
         val currentPage = snapshot.page ?: return
         val maxPage = currentPage.totalPage.coerceAtLeast(1)
         val clampedPage = targetPage.coerceIn(1, maxPage)
-        if (clampedPage == currentPage.currentPage && !snapshot.isInitialLoading && !snapshot.isRefreshing) return
+        // 仅当当前列表本身就是目标单页且无错误时短路，允许从累计分页重定位到当前页
+        val isSingleLoadedTargetPage = clampedPage == currentPage.currentPage &&
+            loadedStartPage == clampedPage &&
+            snapshot.errorMessage == null
+        if (isSingleLoadedTargetPage && !snapshot.isInitialLoading && !snapshot.isRefreshing) return
 
         failedLoadOperation = null
         pendingJumpPage = clampedPage
@@ -127,6 +133,8 @@ class ThreadViewModel(
                 isRefreshing = true,
                 isLoadingMore = false,
                 errorMessage = null,
+                actionErrorMessage = null,
+                failedJumpPage = null,
                 readingPositionToRestore = null,
             )
         }
@@ -141,13 +149,30 @@ class ThreadViewModel(
             }.onSuccess { loadedPage ->
                 pendingJumpPage = null
                 updateThreadStateIfCurrent(generation, key) { current ->
-                    val mergedPage = mergeThreadMetadata(current.page, loadedPage)
+                    val mergedPage = mergeThreadMetadata(current.page, loadedPage).let { page ->
+                        // 防止服务端偶发返回 0 导致页码显示异常或顶部跳页入口消失
+                        val resolvedCurrentPage = page.currentPage.takeIf { it > 0 } ?: clampedPage
+                        val resolvedTotalPage = maxOf(
+                            page.totalPage,
+                            current.page?.totalPage ?: 1,
+                            resolvedCurrentPage,
+                        )
+                        page.copy(
+                            currentPage = resolvedCurrentPage,
+                            totalPage = resolvedTotalPage,
+                            hasMore = page.hasMore || resolvedCurrentPage < resolvedTotalPage,
+                        )
+                    }
+                    loadedStartPage = mergedPage.currentPage
                     current.copy(
                         page = mergedPage,
                         posts = mergePosts(emptyList(), loadedPage.posts, mergedPage.mainPost?.id),
                         isInitialLoading = false,
                         isRefreshing = false,
                         isLoadingMore = false,
+                        errorMessage = null,
+                        actionErrorMessage = null,
+                        failedJumpPage = null,
                         pageJumpScrollNonce = current.pageJumpScrollNonce + 1,
                     )
                 }
@@ -155,8 +180,14 @@ class ThreadViewModel(
                 if (error is CancellationException) throw error
                 if (!isCurrentThreadRequest(generation, key)) return@onFailure
                 failedLoadOperation = ThreadLoadOperation.JumpToPage
+                val readableError = error.userFacingMessage()
                 updateThreadStateIfCurrent(generation, key) {
-                    it.copy(isRefreshing = false, errorMessage = error.userFacingMessage())
+                    it.copy(
+                        isRefreshing = false,
+                        errorMessage = readableError,
+                        actionErrorMessage = "跳转第 ${clampedPage} 页失败：$readableError",
+                        failedJumpPage = clampedPage,
+                    )
                 }
             }
         }
@@ -168,11 +199,12 @@ class ThreadViewModel(
         if (!page.hasMore || snapshot.isLoadingMore || snapshot.isRefreshing || snapshot.isInitialLoading) return
 
         failedLoadOperation = null
+        pendingJumpPage = null
         val key = ThreadRequestKey(snapshot.sort, snapshot.onlyThreadAuthor, page.currentPage + 1)
         val generation = beginThreadRequest(key)
         threadJob = viewModelScope.launch {
             updateThreadStateIfCurrent(generation, key) {
-                it.copy(isLoadingMore = true, errorMessage = null)
+                it.copy(isLoadingMore = true, errorMessage = null, failedJumpPage = null)
             }
             runCatching {
                 repository.threadPage(
@@ -326,6 +358,7 @@ class ThreadViewModel(
     ) {
         val requestState = mutableState.value
         failedLoadOperation = null
+        pendingJumpPage = null
         val key = ThreadRequestKey(requestState.sort, requestState.onlyThreadAuthor, page = 1)
         val generation = beginThreadRequest(key)
         val showsRefreshIndicator = showRefresh && requestState.page != null
@@ -337,6 +370,7 @@ class ThreadViewModel(
                 isRefreshing = showsRefreshIndicator,
                 isLoadingMore = false,
                 errorMessage = null,
+                failedJumpPage = null,
                 readingPositionToRestore = if (discardCurrentContent) null else it.readingPositionToRestore,
             )
         }
@@ -430,12 +464,14 @@ class ThreadViewModel(
                 if (!isCurrentThreadRequest(generation, key)) return@onSuccess
                 pendingRestorePosition = null
                 pendingInitialPostId = null
+                loadedStartPage = firstPage.currentPage
                 updateThreadStateIfCurrent(generation, key) {
                     it.copy(
                         page = firstPage,
                         posts = mergePosts(emptyList(), firstPage.posts, firstPage.mainPost?.id),
                         isInitialLoading = false,
                         isRefreshing = false,
+                        failedJumpPage = null,
                         readingPositionToRestore = readingPosition,
                         unknownLikeTargets = emptySet(),
                         isCollectionOutcomeUnknown = false,

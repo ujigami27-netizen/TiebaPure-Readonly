@@ -78,7 +78,13 @@ class SettingsViewModel(
             val reachedLimit = state.value.blocklist.count { it.kind == normalized.kind } >=
                 BlocklistPolicy.maximumEntriesPerKind
             mutableState.update {
-                it.copy(errorMessage = if (reachedLimit) "每类最多保存 200 条屏蔽规则。" else "这条规则已经存在。")
+                it.copy(
+                    errorMessage = if (reachedLimit) {
+                        "每类最多保存 ${BlocklistPolicy.maximumEntriesPerKind} 条屏蔽规则。"
+                    } else {
+                        "这条规则已经存在。"
+                    },
+                )
             }
             return
         }

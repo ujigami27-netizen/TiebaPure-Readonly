@@ -49,11 +49,12 @@ class SettingsPolicyTest {
             SettingsAboutInfo(versionName = "test").projectUrl,
         )
     }
+
     @Test fun aboutInfoLinksToReadonlyReleases() {
         assertEquals(
             "https://github.com/ujigami27-netizen/TiebaPure-Readonly/releases",
             SettingsAboutInfo(versionName = "test").releasesUrl,
-            )
+        )
     }
     
     @Test fun settingsAvatarUsesOnlyCanonicalTiebaPortraitHost() {

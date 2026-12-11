@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -53,13 +54,13 @@ class AppAccountFeatureRepositories(
     private val authenticationRepository: AuthenticationRepository,
     private val accountRepository: AccountRepository,
     private val mutationRepository: AccountMutationRepository,
+    private val blocklistCache: SharedBlocklistSnapshotCache? = null,
 ) {
     private val favoritePostIds = ConcurrentHashMap<Pair<String, Long>, ULong>()
     private val historyEntries: Flow<List<BrowsingHistoryEntry>> = combine(
         database.browsingHistoryDao().observeAll(),
-        database.blocklistDao().observeAll(),
-    ) { entities, blocklist ->
-        val snapshot = blocklist.toBlocklistSnapshot()
+        blocklistCache?.snapshots ?: database.blocklistDao().observeAll().map { it.toBlocklistSnapshot() },
+    ) { entities, snapshot ->
         entities.map(BrowsingHistoryEntity::toBrowsingHistoryEntry)
             .filter { TiebaContentFilterPolicy.shouldKeep(it.thread, snapshot) }
     }
@@ -299,7 +300,7 @@ class AppAccountFeatureRepositories(
     }
 
     private suspend fun blocklistSnapshot() =
-        database.blocklistDao().observeAll().first().toBlocklistSnapshot()
+        blocklistCache?.current() ?: database.blocklistDao().observeAll().first().toBlocklistSnapshot()
 }
 
 internal data class FollowingUpdateAggregation(

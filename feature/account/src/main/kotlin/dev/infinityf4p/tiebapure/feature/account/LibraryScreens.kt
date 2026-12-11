@@ -91,7 +91,15 @@ fun ThreadFavoritesScreen(
             onAction = if (readOnly) null else { { onSetSelecting(!state.isSelecting) } },
         )
         if (!state.isLoggedIn) {
-            LoginRequiredPane("登录后查看收藏", "账号收藏由百度同步，登录后可以在这里管理。", onLogin)
+            LoginRequiredPane(
+                "登录后查看收藏",
+                if (readOnly) {
+                    "账号收藏由百度同步，登录后可以在这里只读查看。"
+                } else {
+                    "账号收藏由百度同步，登录后可以在这里管理。"
+                },
+                onLogin,
+            )
             return@Column
         }
         if (state.favorites.isNotEmpty()) {
@@ -106,9 +114,10 @@ fun ThreadFavoritesScreen(
                 ReaderState.Error("收藏加载失败", state.errorMessage),
                 onRetry = onRetry,
             )
-            state.favorites.isEmpty() -> AccountStatePane(
-                ReaderState.Empty(favoriteEmptyState(state).first, favoriteEmptyState(state).second),
-            )
+            state.favorites.isEmpty() -> {
+                val empty = favoriteEmptyState(state, readOnly = readOnly)
+                AccountStatePane(ReaderState.Empty(empty.first, empty.second))
+            }
             else -> LazyColumn(Modifier.weight(1f).background(MaterialTheme.colorScheme.background)) {
                 item(key = "favorite-filter") {
                     LibraryFilterRow(
@@ -119,9 +128,10 @@ fun ThreadFavoritesScreen(
                 }
                 if (state.visibleFavorites.isEmpty()) {
                     item(key = "favorite-empty") {
+                        val empty = favoriteEmptyState(state, readOnly = readOnly)
                         LibraryEmptyItem(
-                            title = favoriteEmptyState(state).first,
-                            message = favoriteEmptyState(state).second,
+                            title = empty.first,
+                            message = empty.second,
                             actionLabel = "加载更多收藏".takeIf { state.hasMore },
                             onAction = onLoadMore.takeIf { state.hasMore },
                         )
@@ -407,8 +417,15 @@ private fun LoginRequiredPane(title: String, message: String, onLogin: () -> Uni
     AccountEmptyPane(title, message, actionLabel = "去登录", onAction = onLogin)
 }
 
-internal fun favoriteEmptyState(state: ThreadFavoritesUiState): Pair<String, String> = when {
-    state.favorites.isEmpty() -> "暂无帖子收藏" to "在帖子页点击右上角的收藏按钮后，会显示在这里。"
+internal fun favoriteEmptyState(
+    state: ThreadFavoritesUiState,
+    readOnly: Boolean = false,
+): Pair<String, String> = when {
+    state.favorites.isEmpty() -> "暂无帖子收藏" to if (readOnly) {
+        "账号在贴吧云端收藏的帖子会同步显示在这里。"
+    } else {
+        "在帖子页点击右上角的收藏按钮后，会显示在这里。"
+    }
     state.searchText.isNotBlank() || state.progressFilter != FavoriteProgressFilter.All ->
         "没有匹配的帖子收藏" to "尝试调整搜索内容或阅读进度筛选。"
     else -> "没有可显示的帖子收藏" to "已按你的屏蔽设置隐藏相关收藏。"

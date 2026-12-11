@@ -41,6 +41,7 @@ import dev.infinityf4p.tiebapure.feature.thread.ThreadReplyTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -54,6 +55,7 @@ class AppFeatureRepositories(
     private val mutationRepository: AccountMutationRepository,
     private val settings: () -> AppSettings,
     private val applicationScope: CoroutineScope,
+    private val blocklistCache: SharedBlocklistSnapshotCache? = null,
 ) {
     private val forumIdsByThread = ConcurrentHashMap<Long, Long>()
     private val threadPagesById = ConcurrentHashMap<Long, dev.infinityf4p.tiebapure.core.model.ThreadPage>()
@@ -94,9 +96,8 @@ class AppFeatureRepositories(
 
         override fun recentForums() = combine(
             database.recentForumDao().observeAll(),
-            database.blocklistDao().observeAll(),
-        ) { entities, blocked ->
-            val blocklist = blocked.toBlocklistSnapshot()
+            blocklistCache?.snapshots ?: database.blocklistDao().observeAll().map { it.toBlocklistSnapshot() },
+        ) { entities, blocklist ->
             entities
                 .map(RecentForumEntity::toForum)
                 .filter { TiebaContentFilterPolicy.shouldKeep(it, blocklist) }
@@ -400,7 +401,7 @@ class AppFeatureRepositories(
     }
 
     private suspend fun blockedEntries(): TiebaBlocklistSnapshot =
-        database.blocklistDao().observeAll().first().toBlocklistSnapshot()
+        blocklistCache?.current() ?: database.blocklistDao().observeAll().first().toBlocklistSnapshot()
 
     private fun currentSessionCacheGeneration(): Long = synchronized(sessionCacheLock) {
         sessionCacheGeneration
