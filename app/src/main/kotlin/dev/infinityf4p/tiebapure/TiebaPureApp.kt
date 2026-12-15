@@ -12,6 +12,7 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -1482,18 +1483,27 @@ private fun TiebaPeaceBrandIcon(modifier: Modifier = Modifier) {
     } else {
         TiebaPureColors.BrandIconLightForeground
     }
+    val iconShape = RoundedCornerShape(14.dp)
     Box(
         modifier = modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(containerColor),
+            .size(52.dp)
+            .clip(iconShape)
+            .background(containerColor)
+            .then(
+                if (isDark) {
+                    Modifier.border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, iconShape)
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Image(
             painter = painterResource(id = R.drawable.ic_launcher_foreground),
             contentDescription = ReadOnlyForkConfig.APP_NAME,
             colorFilter = ColorFilter.tint(glyphColor),
-            modifier = Modifier.fillMaxSize().scale(1.42f),
+            // 严格对齐 Android Adaptive Icon 108dp / 72dp = 1.5x 视口比例，与桌面图标及启动飞出图标完全等比
+            modifier = Modifier.fillMaxSize().scale(1.5f),
         )
     }
 }
