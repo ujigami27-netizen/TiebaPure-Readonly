@@ -1,6 +1,7 @@
 package dev.infinityf4p.tiebapure
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -21,5 +22,7 @@ class ReadOnlyForkConfigTest {
         assertEquals("infinityf4p", info.upstreamAuthorName)
         assertTrue(info.projectUrl.startsWith("https://"))
         assertTrue(info.releasesUrl.startsWith("https://"))
+        assertTrue(info.releasesUrl.startsWith(ReadOnlyForkConfig.REPOSITORY_URL))
+        assertFalse(info.releasesUrl.contains("infinityf4p/TiebaPure-Android"))
     }
 }

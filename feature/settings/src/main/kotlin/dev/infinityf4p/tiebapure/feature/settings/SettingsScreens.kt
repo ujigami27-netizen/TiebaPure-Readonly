@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
@@ -56,8 +58,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.infinityf4p.tiebapure.core.designsystem.ReaderNavigationRow
@@ -344,6 +348,15 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsHairlineDivider(startPadding: Dp = 0.dp) {
+    HorizontalDivider(
+        modifier = if (startPadding > 0.dp) Modifier.padding(start = startPadding) else Modifier,
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant,
+    )
+}
+
+@Composable
 private fun SettingsSectionSurface(content: @Composable () -> Unit) {
     androidx.compose.material3.Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -395,15 +408,28 @@ private fun SettingsSwitchRow(
     Row(
         modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
             .heightIn(min = 52.dp).clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(19.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
         Spacer(Modifier.width(12.dp))
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Switch(checked = checked, onCheckedChange = null)
     }
-    HorizontalDivider(modifier = Modifier.padding(start = 50.dp))
+    SettingsHairlineDivider(startPadding = 62.dp)
 }
 
 @Composable
@@ -544,7 +570,7 @@ private fun ReaderFontRow(
             Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除${font.displayName}")
         }
     }
-    HorizontalDivider(modifier = Modifier.padding(start = 52.dp))
+    SettingsHairlineDivider(startPadding = 52.dp)
 }
 
 @Composable
@@ -571,7 +597,7 @@ private fun <T> ChoiceChipRow(
             }
         }
     }
-    HorizontalDivider()
+    SettingsHairlineDivider()
 }
 
 @Composable
@@ -587,7 +613,7 @@ private fun RadioChoiceRow(title: String, subtitle: String, selected: Boolean, o
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    HorizontalDivider(modifier = Modifier.padding(start = 52.dp))
+    SettingsHairlineDivider(startPadding = 52.dp)
 }
 
 @Composable
@@ -735,7 +761,7 @@ private fun BlocklistEntryRow(entry: BlocklistEntry, onRemove: (BlocklistEntry) 
             Icon(Icons.Outlined.DeleteOutline, contentDescription = "移除${entry.value}", tint = MaterialTheme.colorScheme.error)
         }
     }
-    HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
+    SettingsHairlineDivider(startPadding = 16.dp)
 }
 
 @Composable
@@ -744,6 +770,7 @@ fun AboutSettingsScreen(
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
     isForkBrand: Boolean = readOnly,
+    appIcon: (@Composable () -> Unit)? = null,
     onOpenUrl: (String) -> Unit,
 ) {
     val appTitle = if (isForkBrand) info.appName else "TiebaPure"
@@ -753,22 +780,32 @@ fun AboutSettingsScreen(
     ) {
         item { ReaderSectionHeader(appTitle) }
         item {
-            Column(
-                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(appTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("版本 ${info.versionName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    when {
-                        isForkBrand && readOnly ->
-                            "一款克制、宁静、专注纯粹阅读的第三方百度贴吧客户端。默认从网络层与界面禁用了发帖、回帖、点赞、关注、云端收藏与签到等写入操作，让浏览回归安静与安心。与百度公司及贴吧官方无隶属、授权或认可关系。"
-                        isForkBrand ->
-                            "当前处于临时交互模式（将在倒计时结束或重启应用后自动恢复纯只读保护）。与百度公司及贴吧官方无隶属、授权或认可关系。"
-                        else ->
-                            "以浏览为主的非官方百度贴吧客户端；登录后支持关注、点赞，以及实验性的发帖与回复。与百度公司及贴吧官方无隶属、授权或认可关系。"
-                    },
-                )
+            SettingsSectionSurface {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        appIcon?.invoke()
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(appTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                            Text("版本 ${info.versionName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text(
+                        when {
+                            isForkBrand && readOnly ->
+                                "一款克制、宁静、专注纯粹阅读的第三方百度贴吧客户端。默认从网络层与界面禁用了发帖、回帖、点赞、关注、云端收藏与签到等写入操作，让浏览回归安静与安心。与百度公司及贴吧官方无隶属、授权或认可关系。"
+                            isForkBrand ->
+                                "当前处于临时交互模式（将在倒计时结束或重启应用后自动恢复纯只读保护）。与百度公司及贴吧官方无隶属、授权或认可关系。"
+                            else ->
+                                "以浏览为主的非官方百度贴吧客户端；登录后支持关注、点赞，以及实验性的发帖与回复。与百度公司及贴吧官方无隶属、授权或认可关系。"
+                        },
+                    )
+                }
             }
         }
         item { ReaderSectionHeader("项目") }
@@ -779,7 +816,7 @@ fun AboutSettingsScreen(
                         ReaderNavigationRow(
                             title = "检查更新",
                             icon = Icons.Outlined.Refresh,
-                            subtitle = "前往 GitHub Releases 获取最新版",
+                            subtitle = "前往本独立仓库 GitHub Releases 获取最新版",
                         ) { onOpenUrl(info.releasesUrl) }
                         ReaderNavigationRow(
                             title = "查看源代码",
@@ -819,15 +856,17 @@ fun AboutSettingsScreen(
         }
         item { ReaderSectionHeader("本机数据") }
         item {
-            Text(
-                if (readOnly) {
-                    "阅读偏好、本地保存的帖子、浏览历史与屏蔽规则保存在本机。卸载应用或清除应用数据后，这些内容会被删除。"
-                } else {
-                    "阅读偏好、功能开关、屏蔽规则和草稿保存在本机。卸载应用或清除应用数据后，这些内容会被删除。"
-                },
-                modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            SettingsSectionSurface {
+                Text(
+                    if (readOnly) {
+                        "阅读偏好、本地保存的帖子、浏览历史与屏蔽规则保存在本机。卸载应用或清除应用数据后，这些内容会被删除。"
+                    } else {
+                        "阅读偏好、功能开关、屏蔽规则和草稿保存在本机。卸载应用或清除应用数据后，这些内容会被删除。"
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
     }
 }

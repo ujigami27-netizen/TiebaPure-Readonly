@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,7 +22,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -56,7 +59,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -82,6 +90,7 @@ import dev.infinityf4p.tiebapure.core.data.AppSettings
 import dev.infinityf4p.tiebapure.core.designsystem.ReaderState
 import dev.infinityf4p.tiebapure.core.designsystem.LocalReaderFontRevision
 import dev.infinityf4p.tiebapure.core.designsystem.ReaderStatePane
+import dev.infinityf4p.tiebapure.core.designsystem.TiebaPureColors
 import dev.infinityf4p.tiebapure.core.designsystem.TiebaPureTheme
 import dev.infinityf4p.tiebapure.core.designsystem.ThreadMediaPreviewAction
 import dev.infinityf4p.tiebapure.core.designsystem.resolveThreadMediaPreviewAction
@@ -145,7 +154,6 @@ import dev.infinityf4p.tiebapure.feature.settings.SettingsRoute
 import dev.infinityf4p.tiebapure.feature.settings.SettingsViewModel
 import dev.infinityf4p.tiebapure.feature.thread.ThreadCapabilities
 import dev.infinityf4p.tiebapure.feature.thread.ThreadInitialDestination
-import dev.infinityf4p.tiebapure.feature.thread.ThreadReplyTarget
 import dev.infinityf4p.tiebapure.feature.thread.ThreadRoute
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellableContinuation
@@ -1071,6 +1079,7 @@ private fun AppNavigationHost(
                         info = ReadOnlyForkConfig.aboutInfo(versionName),
                         readOnly = isReadOnly,
                         isForkBrand = true,
+                        appIcon = { TiebaPeaceBrandIcon() },
                         onOpenUrl = { url ->
                             if (!openPublicLink(context, url)) {
                                 message = "未找到可打开网页的应用，请手动访问：$url"
@@ -1446,5 +1455,34 @@ private suspend fun saveImageToMediaStore(
             resolver.delete(destination, null, null)
             throw error
         }
+    }
+}
+
+@Composable
+private fun TiebaPeaceBrandIcon(modifier: Modifier = Modifier) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val containerColor = if (isDark) {
+        TiebaPureColors.BrandIconDarkBackground
+    } else {
+        TiebaPureColors.BrandIconLightBackground
+    }
+    val glyphColor = if (isDark) {
+        TiebaPureColors.BrandIconDarkForeground
+    } else {
+        TiebaPureColors.BrandIconLightForeground
+    }
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(containerColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.ic_launcher_foreground),
+            contentDescription = ReadOnlyForkConfig.APP_NAME,
+            colorFilter = ColorFilter.tint(glyphColor),
+            modifier = Modifier.fillMaxSize().scale(1.42f),
+        )
     }
 }
