@@ -33,20 +33,20 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
 
       - name: Set up Temurin JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
         with:
           distribution: temurin
           java-version: '17'
           check-latest: false
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           validate-wrappers: true
 
@@ -93,7 +93,16 @@ jobs:
           TIEBAPURE_ANDROID_KEY_ALIAS: ${{ steps.signing.outputs.use_secrets == 'true' && secrets.TIEBAPURE_ANDROID_KEY_ALIAS || 'tiebapeace' }}
           TIEBAPURE_ANDROID_KEY_PASSWORD: ${{ steps.signing.outputs.use_secrets == 'true' && secrets.TIEBAPURE_ANDROID_KEY_PASSWORD || 'tiebapeace-ephemeral' }}
         run: |
-          ./gradlew --no-daemon --stacktrace test lintRelease assembleRelease
+          # 分阶段执行并收紧 JVM 堆与并发 worker，避免 7GB Runner 上 lint 与 R8 并发触发 OOM（exit 143）
+          GRADLE_CI_FLAGS=(
+            --no-daemon
+            --stacktrace
+            --max-workers=2
+            "-Dorg.gradle.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          )
+          ./gradlew "${GRADLE_CI_FLAGS[@]}" test
+          ./gradlew "${GRADLE_CI_FLAGS[@]}" :app:lintRelease
+          ./gradlew "${GRADLE_CI_FLAGS[@]}" :app:assembleRelease
 
       - name: Verify signed TiebaPeace APK, R8 seeds, and license assets
         id: verify
@@ -125,7 +134,7 @@ jobs:
           echo "short_sha=${TARGET_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - name: Upload signed TiebaPeace APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: TiebaPeace-APK-${{ steps.verify.outputs.short_sha }}
           if-no-files-found: error

@@ -33,7 +33,7 @@ jobs:
       synced_sha: ${{ steps.finalize.outputs.synced_sha }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: main
           fetch-depth: 0
@@ -127,7 +127,7 @@ jobs:
 
       - name: Set up Temurin JDK 17
         if: steps.merge.outputs.needs_verify == 'true'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
         with:
           distribution: temurin
           java-version: '17'
@@ -135,7 +135,7 @@ jobs:
 
       - name: Set up Gradle
         if: steps.merge.outputs.needs_verify == 'true'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
         with:
           validate-wrappers: true
 
@@ -152,7 +152,15 @@ jobs:
         id: verify
         continue-on-error: true
         run: |
-          ./gradlew --no-daemon --stacktrace test lintRelease assembleRelease
+          GRADLE_CI_FLAGS=(
+            --no-daemon
+            --stacktrace
+            --max-workers=2
+            "-Dorg.gradle.jvmargs=-Xmx3584m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
+          )
+          ./gradlew "${GRADLE_CI_FLAGS[@]}" test
+          ./gradlew "${GRADLE_CI_FLAGS[@]}" :app:lintRelease
+          ./gradlew "${GRADLE_CI_FLAGS[@]}" :app:assembleRelease
           RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
           R8_SEEDS="app/build/outputs/mapping/release/seeds.txt"
           test -s "$RELEASE_APK"
