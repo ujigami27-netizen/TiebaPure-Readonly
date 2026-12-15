@@ -54,7 +54,7 @@ fun RemoteImage(
 ) {
     val safeUrl = url?.takeIf { MediaUrlPolicy.isAllowed(it) || OfflineMediaPolicy.resolve(it) != null }
     val context = LocalContext.current.applicationContext
-    val loader = remember { OriginalImageLoader(context) }
+    val loader = remember(context) { OriginalImageLoader.get(context) }
     var model by remember(safeUrl) { mutableStateOf<File?>(null) }
     LaunchedEffect(safeUrl) {
         model = safeUrl?.let { runCatching { loader.load(it) }.getOrNull() }

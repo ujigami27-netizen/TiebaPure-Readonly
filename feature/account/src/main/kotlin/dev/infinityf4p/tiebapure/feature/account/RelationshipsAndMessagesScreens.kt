@@ -31,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.infinityf4p.tiebapure.core.designsystem.ReaderState
-import dev.infinityf4p.tiebapure.core.designsystem.ReaderStatePane
 import dev.infinityf4p.tiebapure.core.model.MessageKind
 import dev.infinityf4p.tiebapure.core.model.TiebaMessage
 import dev.infinityf4p.tiebapure.core.model.UserRelationshipKind

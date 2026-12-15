@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarBorder
@@ -45,16 +47,20 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -228,6 +234,14 @@ fun ForumThreadsScreen(
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        val listState = rememberLazyListState()
+        val coroutineScope = rememberCoroutineScope()
+        val showScrollToTop by remember(listState) {
+            derivedStateOf { listState.firstVisibleItemIndex >= 4 }
+        }
+        LaunchedEffect(uiState.category) {
+            if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
+        }
         PullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = onRefresh,
@@ -238,7 +252,8 @@ fun ForumThreadsScreen(
                 uiState.errorMessage != null && uiState.threads.isEmpty() && !uiState.hasMore -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                     TextButton(onClick = onRetry) { Text("${uiState.errorMessage} 点击重试") }
                 }
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> Box(Modifier.fillMaxSize()) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                     item(key = "category") {
                         ReaderSectionBand { ForumCategoryBar(uiState.category, onSelectCategory) }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -308,6 +323,23 @@ fun ForumThreadsScreen(
                             }
                         }
                     }
+                }
+                AnimatedVisibility(
+                    visible = showScrollToTop,
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(16.dp),
+                ) {
+                    SmallFloatingActionButton(
+                        onClick = { coroutineScope.launch { listState.animateScrollToItem(0) } },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "回到顶部")
+                    }
+                }
                 }
             }
         }

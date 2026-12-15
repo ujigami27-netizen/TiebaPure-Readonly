@@ -28,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import dev.infinityf4p.tiebapure.core.designsystem.TiebaPureColors
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -103,9 +105,14 @@ internal fun AuthorLine(
                 overflow = TextOverflow.Ellipsis,
             )
             author.level?.takeIf { it > 0 }?.let { level ->
+                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 IdentityBadge(
                     text = userLevelBadgeText(level, author.levelName),
-                    background = Color(0xFFFF9500).copy(alpha = 0.18f),
+                    background = if (isDark) {
+                        TiebaPureColors.LevelBadgeDarkBackground
+                    } else {
+                        TiebaPureColors.LevelBadgeLightBackground
+                    },
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 )
             }

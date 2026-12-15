@@ -134,6 +134,8 @@ import dev.infinityf4p.tiebapure.feature.forum.ForumHubRoute
 import dev.infinityf4p.tiebapure.feature.forum.ForumHubViewModel
 import dev.infinityf4p.tiebapure.feature.forum.ForumThreadsCallbacks
 import dev.infinityf4p.tiebapure.feature.forum.ForumThreadsCapabilities
+import dev.infinityf4p.tiebapure.feature.forum.ForumFollowAvailability
+import dev.infinityf4p.tiebapure.feature.forum.ForumInteractionPort
 import dev.infinityf4p.tiebapure.feature.forum.ForumThreadsRoute
 import dev.infinityf4p.tiebapure.feature.forum.ForumThreadsViewModel
 import dev.infinityf4p.tiebapure.feature.forum.UnavailableForumInteractionPort
@@ -473,6 +475,13 @@ private fun AppNavigationHost(
     val scope = rememberCoroutineScope()
     val versionName = remember(context) { appVersionName(context) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
+    var previousReadOnly by remember { mutableStateOf(isReadOnly) }
+    LaunchedEffect(isReadOnly) {
+        if (!previousReadOnly && isReadOnly) {
+            message = "已恢复只读保护模式。"
+        }
+        previousReadOnly = isReadOnly
+    }
     val settingsViewModel: SettingsViewModel = viewModel(
         key = "settings",
         factory = SettingsViewModel.factory(container.settingsRepository, container.settingsAccountActions),
@@ -658,7 +667,6 @@ private fun AppNavigationHost(
                     val me: MeViewModel = viewModel(factory = factory { MeViewModel(container.accountFeatures.me) })
                     MeRoute(
                         viewModel = me,
-                        readOnly = true,
                         onLogin = { destinationNavController.navigate(Routes.Login) },
                         onOpen = { destination ->
                             when (destination) {
@@ -721,13 +729,16 @@ private fun AppNavigationHost(
                 val name = Uri.decode(entry.arguments?.getString("forumName").orEmpty()).removeSuffix("吧")
                 val forum = Forum(0, name, "${name}吧")
                 val forumViewModel: ForumThreadsViewModel = viewModel(
-                    key = "forum-$name-$accountSessionKey-${if (isReadOnly) "ro" else "rw"}",
+                    key = "forum-$name-$accountSessionKey",
                     factory = factory {
                         ForumThreadsViewModel(
                             forum,
                             container.featureRepositories.forumThreads,
-                            // 只读模式禁用吧关注与发帖状态查询，避免多余请求；临时解锁后恢复原版交互端口
-                            if (isReadOnly) UnavailableForumInteractionPort else container.featureRepositories.forumInteraction,
+                            // 动态按实时只读状态路由：倒计时到期自动锁回时不重建 ViewModel，保留当前滚动位置
+                            SwitchableForumInteractionPort(
+                                isReadOnly = container.readOnlyController::isReadOnlyNow,
+                                delegate = container.featureRepositories.forumInteraction,
+                            ),
                             container.featureRepositories.forumHub,
                             container.featureRepositories.forumInfo,
                         )
@@ -1411,10 +1422,10 @@ private suspend fun saveImageToMediaStore(
             else -> "jpg"
         }
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "TiebaPure-${System.currentTimeMillis()}.$extension")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "TiebaPeace-${System.currentTimeMillis()}.$extension")
             put(MediaStore.Images.Media.MIME_TYPE, downloaded.mimeType)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/TiebaPure")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/TiebaPeace")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         }
@@ -1485,4 +1496,22 @@ private fun TiebaPeaceBrandIcon(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxSize().scale(1.42f),
         )
     }
+}
+
+private class SwitchableForumInteractionPort(
+    private val isReadOnly: () -> Boolean,
+    private val delegate: ForumInteractionPort,
+) : ForumInteractionPort {
+    private val active: ForumInteractionPort
+        get() = if (isReadOnly()) UnavailableForumInteractionPort else delegate
+
+    override val followAvailability: ForumFollowAvailability
+        get() = active.followAvailability
+
+    override suspend fun resolveForumId(forum: Forum): Long = active.resolveForumId(forum)
+
+    override suspend fun forumMembership(forum: Forum) = active.forumMembership(forum)
+
+    override suspend fun setForumFollowed(forum: Forum, followed: Boolean) =
+        active.setForumFollowed(forum, followed)
 }

@@ -1,6 +1,7 @@
 package dev.infinityf4p.tiebapure
 
 import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -8,6 +9,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class ReadOnlyModeState(
     val isReadOnly: Boolean = true,
@@ -27,6 +30,7 @@ class TemporaryWriteAccessController(
     private val onRelocked: suspend () -> Unit = {},
 ) {
     private val stateLock = Any()
+    private val callbackMutex = Mutex()
     private val mutableState = MutableStateFlow(ReadOnlyModeState())
     val state: StateFlow<ReadOnlyModeState> = mutableState.asStateFlow()
 
@@ -61,7 +65,9 @@ class TemporaryWriteAccessController(
                 remainingSeconds = initialSeconds,
             )
             countdownJob = scope.launch {
-                runCatching { onUnlocked() }
+                runCallbackSafely {
+                    if (!isReadOnlyNow) onUnlocked()
+                }
                 while (true) {
                     val remainingMillis = deadline - monotonicClockMillis()
                     if (remainingMillis <= 0L) {
@@ -89,8 +95,22 @@ class TemporaryWriteAccessController(
         }
         if (shouldNotify) {
             scope.launch {
-                runCatching { onRelocked() }
+                runCallbackSafely {
+                    if (isReadOnlyNow) onRelocked()
+                }
             }
+        }
+    }
+
+    private suspend fun runCallbackSafely(action: suspend () -> Unit) {
+        try {
+            callbackMutex.withLock {
+                action()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            // 保护状态切换本身不因外部回调异常中断
         }
     }
 

@@ -124,7 +124,7 @@ fun ImageGallery(
     if (images.isEmpty()) return
     val safeInitialPage = ImageGalleryPolicy.clampedPage(initialPage, images.size)
     val context = LocalContext.current.applicationContext
-    val loader = remember(context) { OriginalImageLoader(context) }
+    val loader = remember(context) { OriginalImageLoader.get(context) }
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(initialPage = safeInitialPage) { images.size }
     val originalStates = remember(images) { mutableStateMapOf<Int, OriginalImageState>() }
@@ -551,7 +551,7 @@ private fun ZoomableImage(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
-    val loader = remember(context) { OriginalImageLoader(context) }
+    val loader = remember(context) { OriginalImageLoader.get(context) }
     val scope = rememberCoroutineScope()
     val currentOnScaleChanged by rememberUpdatedState(onScaleChanged)
     val currentOnDismiss by rememberUpdatedState(onDismiss)

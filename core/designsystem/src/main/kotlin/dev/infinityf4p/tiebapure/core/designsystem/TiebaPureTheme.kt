@@ -198,6 +198,8 @@ val LocalTiebaPureDimensions = staticCompositionLocalOf { TiebaPureDimensions() 
 
 object TiebaPureColors {
     val VideoAccent = Color(0xFFD98A2B)
+    val LevelBadgeLightBackground = Color(0x2EFF9500)
+    val LevelBadgeDarkBackground = Color(0x38FFB340)
     val BrandIconLightBackground = Color(0xFF3385FF)
     val BrandIconLightForeground = Color(0xFFFFFFFF)
     val BrandIconDarkBackground = Color(0xFF1C2330)

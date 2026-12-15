@@ -56,13 +56,11 @@ import dev.infinityf4p.tiebapure.core.media.ImageSaveAction
 import dev.infinityf4p.tiebapure.core.model.Forum
 import dev.infinityf4p.tiebapure.core.model.ImageContent
 import dev.infinityf4p.tiebapure.core.model.ReadingPreferences
-import dev.infinityf4p.tiebapure.core.model.Subpost
 import dev.infinityf4p.tiebapure.core.model.ThreadPage
 import dev.infinityf4p.tiebapure.core.model.ThreadReplySort
 import dev.infinityf4p.tiebapure.feature.thread.LocalReadingPreferences
 import dev.infinityf4p.tiebapure.feature.thread.SubpostUiState
 import dev.infinityf4p.tiebapure.feature.thread.ThreadCapabilities
-import dev.infinityf4p.tiebapure.feature.thread.ThreadReplyTarget
 import dev.infinityf4p.tiebapure.feature.thread.ThreadScreen
 import dev.infinityf4p.tiebapure.feature.thread.ThreadUiState
 import java.text.DateFormat
@@ -164,7 +162,7 @@ fun SavedThreadsRoute(
                                 enabled = entries.isNotEmpty(),
                                 onClick = {
                                     menuExpanded = false
-                                    exportLauncher.launch("TiebaPure-${System.currentTimeMillis()}.tiebapurebackup")
+                                    exportLauncher.launch("TiebaPeace-${System.currentTimeMillis()}.tiebapurebackup")
                                 },
                             )
                             DropdownMenuItem(

@@ -4,67 +4,100 @@ import android.content.Context
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+
+internal object SharedMediaHttpClient {
+    val instance: OkHttpClient by lazy { OkHttpClient() }
+}
 
 class OriginalImageLoader internal constructor(
     context: Context,
     client: OkHttpClient,
 ) {
-    constructor(context: Context) : this(context, OkHttpClient())
+    constructor(context: Context) : this(context.applicationContext, SharedMediaHttpClient.instance)
 
-    private val cacheDirectory = File(context.cacheDir, "trusted-images")
+    private val cacheDirectory = File(context.applicationContext.cacheDir, "trusted-images")
     private val downloader = SecureMediaDownloader(
         directory = cacheDirectory,
         suppliedClient = client,
         maximumBytes = MAXIMUM_IMAGE_BYTES,
         kind = RemoteMediaKind.Image,
     )
-
-    init {
-        removeStaleTemporaryFiles(cacheDirectory)
-    }
+    private val staleCleanupCompleted = AtomicBoolean(false)
+    private val inFlightLocks = Array(LOCK_STRIPE_COUNT) { Mutex() }
 
     suspend fun load(
         url: String,
         onProgress: (Float) -> Unit = {},
     ): File = withContext(Dispatchers.IO) {
+        if (staleCleanupCompleted.compareAndSet(false, true)) {
+            removeStaleTemporaryFiles(cacheDirectory)
+        }
         OfflineMediaPolicy.resolve(url)?.let { local ->
             require(MediaFileSignatures.isSupportedImage(local)) { "Unsupported local image" }
             onProgress(1f)
             return@withContext local
         }
         require(MediaUrlPolicy.isAllowed(url)) { "Unsupported media URL" }
-        val destination = File(cacheDirectory, url.sha256())
-        if (destination.isFile &&
-            destination.length() in 1..MAXIMUM_IMAGE_BYTES &&
-            MediaFileSignatures.isSupportedImage(destination)
-        ) {
+        val key = url.sha256()
+        val destination = File(cacheDirectory, key)
+        if (isValidCachedImage(destination)) {
             destination.setLastModified(System.currentTimeMillis())
             onProgress(1f)
             return@withContext destination
         }
-        destination.delete()
 
-        val downloaded = downloader.download(url, onProgress)
-        try {
-            val committed = downloaded.lease.moveTo(destination)
-            pruneMediaCache(
-                directory = cacheDirectory,
-                maximumBytes = MAXIMUM_IMAGE_CACHE_BYTES,
-                preserving = committed,
-            )
-            committed
-        } catch (error: Throwable) {
-            downloaded.lease.release()
-            throw error
+        val lock = inFlightLocks[(key.hashCode() and Int.MAX_VALUE) % LOCK_STRIPE_COUNT]
+        lock.withLock {
+            if (isValidCachedImage(destination)) {
+                destination.setLastModified(System.currentTimeMillis())
+                onProgress(1f)
+                return@withLock destination
+            }
+            destination.delete()
+
+            val downloaded = downloader.download(url, onProgress)
+            try {
+                val committed = downloaded.lease.moveTo(destination)
+                pruneMediaCache(
+                    directory = cacheDirectory,
+                    maximumBytes = MAXIMUM_IMAGE_CACHE_BYTES,
+                    preserving = committed,
+                )
+                committed
+            } catch (error: Throwable) {
+                downloaded.lease.release()
+                throw error
+            }
         }
     }
 
-    private companion object {
-        const val MAXIMUM_IMAGE_BYTES = 96L * 1_024 * 1_024
-        const val MAXIMUM_IMAGE_CACHE_BYTES = 256L * 1_024 * 1_024
+    private fun isValidCachedImage(file: File): Boolean =
+        file.isFile &&
+            file.length() in 1..MAXIMUM_IMAGE_BYTES &&
+            MediaFileSignatures.isSupportedImage(file)
+
+    companion object {
+        private const val MAXIMUM_IMAGE_BYTES = 96L * 1_024 * 1_024
+        private const val MAXIMUM_IMAGE_CACHE_BYTES = 256L * 1_024 * 1_024
+        private const val LOCK_STRIPE_COUNT = 64
+
+        @Volatile
+        private var sharedInstance: OriginalImageLoader? = null
+
+        fun get(context: Context): OriginalImageLoader {
+            val appContext = context.applicationContext
+            return sharedInstance ?: synchronized(this) {
+                sharedInstance ?: OriginalImageLoader(appContext, SharedMediaHttpClient.instance).also {
+                    sharedInstance = it
+                }
+            }
+        }
     }
 }
 
@@ -88,24 +121,24 @@ class SecureImageDownloadClient internal constructor(
     context: Context,
     client: OkHttpClient,
 ) {
-    constructor(context: Context) : this(context, OkHttpClient())
+    constructor(context: Context) : this(context.applicationContext, SharedMediaHttpClient.instance)
 
-    private val directory = File(context.cacheDir, "image-exports")
+    private val directory = File(context.applicationContext.cacheDir, "image-exports")
     private val downloader = SecureMediaDownloader(
         directory = directory,
         suppliedClient = client,
         maximumBytes = MAXIMUM_IMAGE_BYTES,
         kind = RemoteMediaKind.Image,
     )
-
-    init {
-        removeStaleTemporaryFiles(directory)
-    }
+    private val staleCleanupCompleted = AtomicBoolean(false)
 
     suspend fun download(
         url: String,
         onProgress: (Float) -> Unit = {},
-    ): DownloadedImageLease {
+    ): DownloadedImageLease = withContext(Dispatchers.IO) {
+        if (staleCleanupCompleted.compareAndSet(false, true)) {
+            removeStaleTemporaryFiles(directory)
+        }
         OfflineMediaPolicy.resolve(url)?.let { local ->
             val mimeType = MediaFileSignatures.imageMimeTypes.firstOrNull {
                 MediaFileSignatures.matches(local, it, RemoteMediaKind.Image)
@@ -113,7 +146,7 @@ class SecureImageDownloadClient internal constructor(
             val temporary = File.createTempFile("TiebaPure-", ".image", directory.apply { mkdirs() })
             local.copyTo(temporary, overwrite = true)
             onProgress(1f)
-            return DownloadedImageLease(
+            return@withContext DownloadedImageLease(
                 file = temporary,
                 mimeType = mimeType,
                 byteCount = temporary.length(),
@@ -121,7 +154,7 @@ class SecureImageDownloadClient internal constructor(
             )
         }
         val downloaded = downloader.download(url, onProgress)
-        return DownloadedImageLease(
+        DownloadedImageLease(
             file = downloaded.lease.file,
             mimeType = downloaded.mimeType,
             byteCount = downloaded.byteCount,

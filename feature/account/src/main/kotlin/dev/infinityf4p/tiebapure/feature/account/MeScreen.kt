@@ -70,7 +70,6 @@ enum class AccountDestination {
 fun MeRoute(
     viewModel: MeViewModel,
     modifier: Modifier = Modifier,
-    readOnly: Boolean = false,
     onLogin: () -> Unit,
     onOpen: (AccountDestination) -> Unit,
 ) {
@@ -78,7 +77,6 @@ fun MeRoute(
     MeScreen(
         state = state,
         modifier = modifier,
-        readOnly = readOnly,
         onLogin = onLogin,
         onOpen = onOpen,
         onSwitchAccount = viewModel::switchAccount,
@@ -91,7 +89,6 @@ fun MeRoute(
 fun MeScreen(
     state: MeUiState,
     modifier: Modifier = Modifier,
-    readOnly: Boolean = false,
     onLogin: () -> Unit,
     onOpen: (AccountDestination) -> Unit,
     onSwitchAccount: (String) -> Unit,
