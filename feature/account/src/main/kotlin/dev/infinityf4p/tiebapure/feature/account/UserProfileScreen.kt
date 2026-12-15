@@ -31,6 +31,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,6 +141,10 @@ private fun ProfileContent(
 ) {
     val profile = requireNotNull(state.profile)
     var pendingDeleteThreadId by remember { mutableStateOf<Long?>(null) }
+    // 临时解锁到期后关闭删除确认，避免只读保护下残留可执行的写操作弹窗
+    LaunchedEffect(readOnly) {
+        if (readOnly) pendingDeleteThreadId = null
+    }
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "profile-header") {
             ProfileHeader(
@@ -223,21 +228,23 @@ private fun ProfileContent(
             }
         }
     }
-    pendingDeleteThreadId?.let { threadId ->
-        AlertDialog(
-            onDismissRequest = { pendingDeleteThreadId = null },
-            title = { Text("删除帖子") },
-            text = { Text("删除后无法恢复，确定删除这条帖子吗？") },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    pendingDeleteThreadId = null
-                    onDeleteThread(threadId)
-                }) { Text("删除") }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { pendingDeleteThreadId = null }) { Text("取消") }
-            },
-        )
+    if (!readOnly) {
+        pendingDeleteThreadId?.let { threadId ->
+            AlertDialog(
+                onDismissRequest = { pendingDeleteThreadId = null },
+                title = { Text("删除帖子") },
+                text = { Text("删除后无法恢复，确定删除这条帖子吗？") },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        pendingDeleteThreadId = null
+                        onDeleteThread(threadId)
+                    }) { Text("删除") }
+                },
+                dismissButton = {
+                    androidx.compose.material3.TextButton(onClick = { pendingDeleteThreadId = null }) { Text("取消") }
+                },
+            )
+        }
     }
 }
 

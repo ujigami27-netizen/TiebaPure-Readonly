@@ -14,7 +14,8 @@ import dev.infinityf4p.tiebapure.core.model.ReaderFontFamily
 import dev.infinityf4p.tiebapure.core.model.UserProfile
 import dev.infinityf4p.tiebapure.core.network.DefaultTiebaAccountService
 import dev.infinityf4p.tiebapure.core.network.DefaultTiebaReadService
-import dev.infinityf4p.tiebapure.core.network.ReadOnlyTiebaWriteService
+import dev.infinityf4p.tiebapure.core.network.DefaultTiebaWriteService
+import dev.infinityf4p.tiebapure.core.network.SwitchableTiebaWriteService
 import dev.infinityf4p.tiebapure.core.network.TiebaDeviceProfile
 import dev.infinityf4p.tiebapure.core.network.TiebaHttpClientFactory
 import dev.infinityf4p.tiebapure.core.network.TiebaRequestBuilder
@@ -47,14 +48,27 @@ class AppContainer(context: Context) {
         scope = applicationScope,
     )
 
+    val readOnlyController: TemporaryWriteAccessController = TemporaryWriteAccessController(
+        scope = applicationScope,
+        onUnlocked = {
+            account.value?.let { writeService.resumeForTemporaryUnlock(it) }
+        },
+        onRelocked = {
+            account.value?.let { writeService.drainForReadOnlyLock(it) }
+        },
+    )
+
     private val requestBuilder = TiebaRequestBuilder(deviceProfile(appContext))
-    private val transport = TiebaTransport(TiebaHttpClientFactory.create(readOnly = true))
+    private val transport = TiebaTransport(TiebaHttpClientFactory.create(isReadOnly = readOnlyController::isReadOnlyNow))
     private val readService = DefaultTiebaReadService(
         transport = transport,
         requestBuilder = requestBuilder,
     )
     private val accountService = DefaultTiebaAccountService(transport, requestBuilder)
-    private val writeService = ReadOnlyTiebaWriteService()
+    private val writeService = SwitchableTiebaWriteService(
+        isReadOnly = readOnlyController::isReadOnlyNow,
+        delegate = DefaultTiebaWriteService(transport, accountService, requestBuilder),
+    )
     private val accountSessions = AppAccountSessionController(
         initialState = credentialVault.load(),
         saveState = credentialVault::save,
@@ -115,13 +129,20 @@ class AppContainer(context: Context) {
         onLogout = ::removeCurrentAccount,
         automaticSignStore = AutomaticSignStore(appContext),
     )
-    val composerRepository = AppComposerRepository(
-        account,
-        database,
-        mutationRepository,
-        AppDraftFileStore(appContext),
-        submissionAllowed = { false },
-    )
+    // 延迟按需初始化原版草稿/发帖仓库：默认纯只读冷启动零开销，临时解锁时 100% 复用原版可靠实现
+    val composerRepository: AppComposerRepository by lazy {
+        AppComposerRepository(
+            account,
+            database,
+            mutationRepository,
+            AppDraftFileStore(appContext),
+            submissionAllowed = { kind ->
+                val current = currentSettings.value
+                !readOnlyController.isReadOnlyNow &&
+                    contentSubmissionEnabled(kind, current.postingEnabled, current.replyingEnabled)
+            },
+        )
+    }
     var profilePendingEdit: UserProfile? = null
         private set
 

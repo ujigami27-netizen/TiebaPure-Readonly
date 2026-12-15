@@ -1,40 +1,39 @@
-# TiebaPure ReadOnly（独立只读 Fork）
+# 贴吧Peace（TiebaPeace）
 
-本仓库（`ujigami27-netizen/TiebaPure-Readonly`）是基于上游 [infinityf4p/TiebaPure-Android](https://github.com/infinityf4p/TiebaPure-Android)（GPL-3.0-only）维护的**独立纯只读分支**，在保留低侵入结构、支持自动跟随上游更新的前提下，提供完整只读安全护栏与阅读增强。
+**贴吧Peace**（`ujigami27-netizen/TiebaPure-Readonly`）是基于开源项目 [infinityf4p/TiebaPure-Android](https://github.com/infinityf4p/TiebaPure-Android)（GPL-3.0-only）独立维护的**纯净、克制、专注阅读的第三方百度贴吧客户端**。
 
-> 为最大限度避免同步上游时发生文档合并冲突，原版 [README.md](README.md) 保持上游原样，本分支的所有独立说明均维护在本文件中。
+> 为保证上游自动跟随同步零冲突，原版 [README.md](README.md) 保持上游原样，贴吧Peace 的独立特性、视觉体系与自动发布说明统一维护在本文件中。
 
-## 独立 Fork 特性与差异
+## 核心特点
 
-- **独立包名与共存**：`applicationId` 为 `dev.infinityf4p.tiebapure.readonly`，应用名为 `TiebaPure ReadOnly`，可与原版 `TiebaPure` 同时安装、数据完全隔离。
-- **独立更新与项目入口**：应用内「我的 → 关于 TiebaPure ReadOnly」中的「检查更新」与「查看源代码」直连本仓库及本仓库 [GitHub Releases](https://github.com/ujigami27-netizen/TiebaPure-Readonly/releases)，同时按 GPL-3.0 规范保留上游项目与原作者溯源。
-- **网络层 + 服务层 + 界面层三重只读护栏**：
-  - 网络层 `ReadOnlyNetworkInterceptor` 固定位于 `StrictRedirectInterceptor` 之后，同时校验原始路径、规范化路径与解码后路径分段，并拦截所有携带 `WriteDispatchTracker` 的写入传输与重定向写路径。
-  - 服务层注入 `ReadOnlyTiebaWriteService`，禁用所有写接口与后台自动签到、冷启动草稿扫描。
-  - 界面层通过带默认值的只读参数隐藏发帖、回帖、点赞、关注、删帖、编辑资料、云端收藏与签到开关，不破坏原版函数签名与单元测试。
-- **阅读体验增强**：
-  - 长贴快捷跳页：帖子顶部显示 `当前页/总页数`，支持弹窗输入页码及「首页 / 上一页 / 下一页 / 末页」快捷跳转，含防旋转重复回顶、触底防竞态与失败即时重试。
-  - 增强屏蔽系统：关键词支持 `/正则/` 语法（保留正则大小写以支持 `\D`/`\S`/`\W`），单类屏蔽上限提升至 1000 条，并通过进程级 `SharedBlocklistSnapshotCache` 消除重复查库与正则重编译。
-  - 本机记录扩容：浏览历史与阅读位置恢复上限均提升至 2000 条。
+- **独立身份与共存**：应用名 **贴吧Peace**，独立包名 `io.github.ujigami27.tiebapeace`，拥有独立正式发布签名与专属「展卷 × 和平双翼」矢量图标（完整适配 Android 13+ Material You 单色主题图标），可与原版 TiebaPure 完全共存。
+- **Quiet Ink & Sage（静墨青岚）统一设计体系**：以温润松青主色配合微暖纸白浅色模式与静谧深青墨深色模式，层次化圆角、柔和图标胶囊、发丝分隔线与中文长文阅读行高排版贯穿全应用。
+- **网络层 + 服务层 + 界面层三重可逆只读护栏**：
+  - 默认纯只读启动：网络层 `ReadOnlyNetworkInterceptor` 置于 `StrictRedirectInterceptor` 之后，同时校验原始路径、规范化路径与解码分段，并拦截一切写入传输标记（`WriteDispatchTracker`）与 3xx 重定向写入目标；服务层 `SwitchableTiebaWriteService` 默认走 `ReadOnlyTiebaWriteService`；界面层通过带默认值的只读参数隐藏写入入口，冷启动不扫描草稿、不自动签到。
+  - **可逆短期恢复正常交互**：可在「我的 → 设置 → 只读保护」底部经二次确认临时解除只读 15 分钟（纯内存状态、绝不落盘，实时倒计时，到期自动锁回、随时一键恢复、重启应用 100% 自动回到纯只读）；解锁期间 100% 复用上游原版经过验证的发帖/回帖/点赞/关注/收藏/签到/编辑资料实现与风控确认机制。
+- **精品阅读体验增强**：
+  - **长贴跳页**：顶部 `当前页/总页数` 按钮支持输入页码（含越界实时提示）及「首页 / 上一页 / 下一页 / 末页」快捷跳转，支持防旋转重复回顶、触底防竞态、服务端异常零页码兜底与删楼收缩防死循环。
+  - **高性能正则屏蔽**：支持 `/正则/` 关键词（保留大小写以支持 `\D`/`\S`/`\W`），单类屏蔽上限 1000 条，通过 `SharedBlocklistSnapshotCache` 后台 IO 预编译正则，并对病态回溯正则提供 `StackOverflowError` 防护。
+  - **大容量本地记录**：浏览历史与阅读位置恢复上限 2000 条，历史过滤在后台 `Dispatchers.Default` 异步执行不阻塞主线程。
+- **独立更新链路**：应用内「我的 → 关于 贴吧Peace → 检查更新」直连本仓库 [GitHub Releases](https://github.com/ujigami27-netizen/TiebaPure-Readonly/releases)。
 
-## 自动跟随上游与自动发布机制
+## 自动跟随上游与自动发布
 
 1. **自动同步上游（`.github/workflows/sync-upstream.yml`）**：
-   - 每日北京时间 10:00（UTC 02:00）定时检测 `infinityf4p/TiebaPure-Android` 的 `main` 分支与新版本 tags，也支持随时在 GitHub Actions 中手动触发。
-   - **无冲突且测试/Lint 全部通过**：自动合并并推送到 `main`（同步上游新 tags），并直接衔接调用 `build-readonly-apk.yml` 完成签名打包与 GitHub Release 自动发布。
-   - **无冲突但校验未通过（或手动关闭自动合并）**：推送到固定分支 `sync/upstream` 并创建/更新唯一一个 PR，绝不污染 `main`。
-   - **存在合并冲突**：自动创建/更新带 `upstream-conflict` 标签的唯一 Issue，列出精确冲突文件、上游提交列表与本地一键解决命令。
+   - 每日北京时间 10:00（UTC 02:00）定时检测上游 `main` 与新版本 `v*` tags，亦支持手动触发。
+   - **无冲突且全量验证（`test` + `lintRelease` + `assembleRelease` + R8 + 开源许可证校验）通过**：自动合入 `main` 并同步上游 tags，随即通过 `workflow_call` 无缝联动触发正式 APK 构建与 GitHub Release 发布。
+   - **存在测试/Lint 失败或手动审核模式**：幂等推送到 `sync/upstream` 分支并维护唯一一个 PR，绝不污染 `main`。
+   - **存在合并冲突，或上游改动了 `.github/workflows/`**：自动创建或更新带 `upstream-conflict` 标签的唯一 Issue，列出精确文件清单、上游提交日志与本地同步命令。
 2. **自动构建与发布（`.github/workflows/build-readonly-apk.yml`）**：
-   - 每次推送 `main`、手动触发或由上游同步流联动触发时，自动执行全量单元测试、`lintRelease`、`assembleRelease`、R8 `seeds.txt` 检查、4 份开源许可证资产校验与 `apksigner verify`。
-   - 自动将签名版 `TiebaPure-ReadOnly-release.apk` 与 `TiebaPure-ReadOnly-SHA256SUMS.txt` 发布至本仓库 GitHub Releases，并标记为 `Latest`。
+   - 每次推送 `main`、手动触发或由上游同步流触发，自动执行全量单测、`lintRelease`、`assembleRelease`、R8 `seeds.txt` 检查、4 份开源许可证资产校验与 `apksigner verify`，发布 `TiebaPeace-release.apk` 与 `TiebaPeace-SHA256SUMS.txt` 至 GitHub Releases。
 
-## 固定覆盖安装签名配置（强烈建议）
+## 固定覆盖安装签名配置
 
-为了保证后续每次 GitHub Releases 发布的新包都可以**直接覆盖安装**手机上的旧包（保留本机历史、离线帖与屏蔽词），请在仓库 `Settings → Secrets and variables → Actions` 中配置以下 4 个 Secrets：
+在仓库 `Settings → Secrets and variables → Actions` 配置以下 4 个 Secrets 后，GitHub Releases 每次自动发布的 APK 均使用固定正式证书签名，支持直接覆盖升级：
 
-- `TIEBAPURE_ANDROID_KEYSTORE_BASE64`：keystore 文件的 Base64 编码
-- `TIEBAPURE_ANDROID_STORE_PASSWORD`：keystore 密码
-- `TIEBAPURE_ANDROID_KEY_ALIAS`：签名密钥别名
-- `TIEBAPURE_ANDROID_KEY_PASSWORD`：签名密钥密码
+- `TIEBAPURE_ANDROID_KEYSTORE_BASE64`
+- `TIEBAPURE_ANDROID_STORE_PASSWORD`
+- `TIEBAPURE_ANDROID_KEY_ALIAS`
+- `TIEBAPURE_ANDROID_KEY_PASSWORD`
 
-未配置时工作流会回退生成临时证书签名并在 Release Notes 中醒目提示。
+> **旧版包名迁移提示**：如果你此前安装过早期 `dev.infinityf4p.tiebapure.readonly`（TiebaPure ReadOnly）测试包，本次更名为 `io.github.ujigami27.tiebapeace`（贴吧Peace）后属于独立新包名，无法直接覆盖安装旧包（会并存为两个应用，确认数据无误后再卸载旧包即可）；此后所有贴吧Peace 版本在配置上述 4 个 Secrets 后均可直接覆盖升级。

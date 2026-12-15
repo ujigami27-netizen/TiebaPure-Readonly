@@ -8,6 +8,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:windowBackground">@color/launcher_background</item>
+        <item name="android:colorAccent">#1F6E66</item>
+        <item name="android:windowBackground">#F4F6F4</item>
     </style>
 </resources>

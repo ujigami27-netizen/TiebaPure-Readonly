@@ -21,6 +21,10 @@ class SettingsPolicyTest {
 
     @Test fun labelsRemainStable() {
         assertEquals("跟随系统", appearanceLabel(SettingsAppearance.System))
+        assertEquals("00:00", formatProtectionCountdown(-5))
+        assertEquals("00:00", formatProtectionCountdown(0))
+        assertEquals("01:05", formatProtectionCountdown(65))
+        assertEquals("15:00", formatProtectionCountdown(900))
     }
 
     @Test fun blocklistNormalizationTrimsAndRejectsEmpty() {
@@ -51,9 +55,15 @@ class SettingsPolicyTest {
     }
 
     @Test fun aboutInfoLinksToReadonlyReleases() {
+        val defaultInfo = SettingsAboutInfo(versionName = "test")
+        assertEquals("TiebaPure", defaultInfo.appName)
         assertEquals(
             "https://github.com/ujigami27-netizen/TiebaPure-Readonly/releases",
-            SettingsAboutInfo(versionName = "test").releasesUrl,
+            defaultInfo.releasesUrl,
+        )
+        assertEquals(
+            "贴吧Peace",
+            SettingsAboutInfo(versionName = "test", appName = "贴吧Peace").appName,
         )
     }
     

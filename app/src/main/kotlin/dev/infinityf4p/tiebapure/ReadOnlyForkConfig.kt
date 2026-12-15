@@ -3,11 +3,13 @@ package dev.infinityf4p.tiebapure
 import dev.infinityf4p.tiebapure.feature.settings.SettingsAboutInfo
 
 /**
- * 独立只读 Fork（TiebaPure-Readonly）的集中元数据配置。
- * 将本分支的仓库、检查更新（GitHub Releases）与上游溯源链接集中维护，
- * 既确保应用内更新与源码入口指向当前独立 Fork，也最大化减少同步上游时的合并冲突。
+ * 独立只读分支「贴吧Peace」（TiebaPure-Readonly）的集中元数据配置。
+ * 统一维护应用名称、独立仓库、GitHub Releases 更新入口与上游 GPL-3.0 溯源信息，
+ * 同时最大限度减少自动跟随上游时的合并冲突面。
  */
 internal object ReadOnlyForkConfig {
+    const val APP_NAME = "贴吧Peace"
+    const val APPLICATION_ID = "io.github.ujigami27.tiebapeace"
     const val REPOSITORY_URL = "https://github.com/ujigami27-netizen/TiebaPure-Readonly"
     const val RELEASES_URL = "$REPOSITORY_URL/releases"
     const val MAINTAINER_NAME = "ujigami27-netizen"
@@ -23,5 +25,6 @@ internal object ReadOnlyForkConfig {
         authorName = MAINTAINER_NAME,
         upstreamProjectUrl = UPSTREAM_REPOSITORY_URL,
         upstreamAuthorName = UPSTREAM_AUTHOR_NAME,
+        appName = APP_NAME,
     )
 }

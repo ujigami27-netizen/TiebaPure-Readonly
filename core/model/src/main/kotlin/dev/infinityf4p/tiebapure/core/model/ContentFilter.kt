@@ -33,11 +33,23 @@ data class TiebaBlocklistSnapshot(
         ParsedKeywords(plain = plain, regexes = regexes)
     }
 
+    /**
+     * 在后台线程预热并编译全部正则关键词，避免延迟到首帧 UI 或主线程收集时集中编译。
+     */
+    fun warmUp(): TiebaBlocklistSnapshot = apply { parsedKeywords }
+
     fun containsKeyword(text: String): Boolean {
         if (text.isEmpty() || keywords.isEmpty()) return false
         val parsed = parsedKeywords
         return parsed.plain.any { keyword -> text.contains(keyword, ignoreCase = true) } ||
-            parsed.regexes.any { regex -> regex.containsMatchIn(text) }
+            parsed.regexes.any { regex ->
+                try {
+                    regex.containsMatchIn(text)
+                } catch (_: StackOverflowError) {
+                    // 防护用户误输灾难性回溯正则导致客户端在长文本上永久崩溃
+                    false
+                }
+            }
     }
 
     fun blocksUser(user: UserSummary): Boolean =

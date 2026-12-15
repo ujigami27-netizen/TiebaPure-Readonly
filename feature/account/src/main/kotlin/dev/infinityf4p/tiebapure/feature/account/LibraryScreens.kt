@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +83,14 @@ fun ThreadFavoritesScreen(
     readOnly: Boolean = false,
 ) {
     var confirmsDeletion by remember { mutableStateOf(false) }
+    val selecting = !readOnly && state.isSelecting
+    // 临时解锁到期后立即收起选择态与删除确认，避免只读下残留可执行写操作的操作栏
+    LaunchedEffect(readOnly) {
+        if (readOnly) {
+            confirmsDeletion = false
+            if (state.isSelecting) onSetSelecting(false)
+        }
+    }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AccountScreenHeader(
             title = "帖子收藏",
@@ -147,10 +156,10 @@ fun ThreadFavoritesScreen(
                                 if (item.hasReadingPosition) "有阅读进度" else null,
                                 if (item.favorite.threadId in state.unknownRemovalThreadIds) "移除结果待确认" else null,
                             ).joinToString(" · "),
-                            selecting = state.isSelecting,
+                            selecting = selecting,
                             selected = item.favorite.threadId in state.selectedThreadIds,
                             onClick = {
-                                if (state.isSelecting) onToggleSelection(item.favorite.threadId) else onOpenFavorite(item.favorite)
+                                if (selecting) onToggleSelection(item.favorite.threadId) else onOpenFavorite(item.favorite)
                             },
                         )
                     }
@@ -158,7 +167,7 @@ fun ThreadFavoritesScreen(
                 }
             }
         }
-        if (state.isSelecting) {
+        if (selecting) {
             SelectionBar(
                 selectedCount = state.selectedThreadIds.size,
                 enabled = !state.isRemoving && state.selectedThreadIds.none {
@@ -168,7 +177,7 @@ fun ThreadFavoritesScreen(
             )
         }
     }
-    if (confirmsDeletion) {
+    if (!readOnly && confirmsDeletion) {
         AlertDialog(
             onDismissRequest = { confirmsDeletion = false },
             title = { Text("移除收藏") },

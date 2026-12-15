@@ -62,4 +62,35 @@ class RegexBlocklistTest {
     fun blocklistLimitSupportsUpToOneThousandEntriesPerKind() {
         assertEquals(1000, BlocklistPolicy.maximumEntriesPerKind)
     }
+
+    @Test
+    fun warmUpPrecompilesRegexKeywordsWithoutChangingMatchSemantics() {
+        val snapshot = TiebaBlocklistSnapshot.from(
+            listOf(
+                BlocklistEntry(BlocklistEntryKind.Keyword, "/代练|vx\\d+/"),
+                BlocklistEntry(BlocklistEntryKind.Keyword, "/[invalid/"),
+                BlocklistEntry(BlocklistEntryKind.Keyword, "推广"),
+            ),
+        ).warmUp()
+
+        assertTrue(snapshot.containsKeyword("加VX9988"))
+        assertTrue(snapshot.containsKeyword("含 /[invalid/ 文本"))
+        assertTrue(snapshot.containsKeyword("这是一条推广内容"))
+        assertFalse(snapshot.containsKeyword("干净正常的帖子"))
+    }
+
+    @Test
+    fun guardsAgainstRegexStackOverflowWithoutBreakingOtherRules() {
+        val snapshot = TiebaBlocklistSnapshot.from(
+            listOf(
+                // JVM Regex 引擎对分组交替重复会在超长文本上触发线性深度递归 StackOverflowError
+                BlocklistEntry(BlocklistEntryKind.Keyword, "/(a|b)+c/"),
+                BlocklistEntry(BlocklistEntryKind.Keyword, "/广告\\d+/"),
+            ),
+        ).warmUp()
+
+        val longText = "a".repeat(20_000)
+        assertFalse(snapshot.containsKeyword(longText))
+        assertTrue(snapshot.containsKeyword("${longText}广告99"))
+    }
 }

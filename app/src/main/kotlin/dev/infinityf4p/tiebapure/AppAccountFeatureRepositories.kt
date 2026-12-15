@@ -33,10 +33,12 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Semaphore
@@ -63,7 +65,7 @@ class AppAccountFeatureRepositories(
     ) { entities, snapshot ->
         entities.map(BrowsingHistoryEntity::toBrowsingHistoryEntry)
             .filter { TiebaContentFilterPolicy.shouldKeep(it.thread, snapshot) }
-    }
+    }.flowOn(Dispatchers.Default)
 
     val me: MeRepository = object : MeRepository {
         override val session: Flow<MeAccountSession> = combine(

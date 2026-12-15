@@ -22,7 +22,7 @@ class SharedBlocklistSnapshotCache(
     scope: CoroutineScope,
 ) {
     private val state: StateFlow<TiebaBlocklistSnapshot?> = blocklistEntities
-        .map(List<BlocklistEntity>::toBlocklistSnapshot)
+        .map { entities -> entities.toBlocklistSnapshot().warmUp() }
         .stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,

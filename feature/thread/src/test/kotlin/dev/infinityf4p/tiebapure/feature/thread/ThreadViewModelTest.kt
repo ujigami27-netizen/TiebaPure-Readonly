@@ -816,9 +816,143 @@ class ThreadViewModelTest {
         assertTrue(viewModel.state.value.page?.hasMore == true)
         assertEquals(1, viewModel.state.value.pageJumpScrollNonce)
     }
+
+    @Test
+    fun loadMoreFallsBackWhenServerReturnsZeroPageNumbers() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository()
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 2u, page = 1, hasMore = true).copy(totalPage = 5),
+        )
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        runCurrent()
+        repository.threadCalls.last().result.complete(
+            controllableThreadPage(replyId = 20u, page = 2, hasMore = false).copy(
+                currentPage = 0,
+                totalPage = 0,
+                hasMore = false,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.state.value.page?.currentPage)
+        assertEquals(5, viewModel.state.value.page?.totalPage)
+        assertTrue(viewModel.state.value.page?.hasMore == true)
+    }
+
+    @Test
+    fun loadMoreRespectsShrinkingTotalPageWithoutInfiniteLoop() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository()
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 2u, page = 1, hasMore = true).copy(totalPage = 5),
+        )
+        advanceUntilIdle()
+
+        viewModel.loadMore()
+        runCurrent()
+        // 模拟删楼导致总页数从 5 收缩为 2 且无更多页，不应强行保留旧的 totalPage=5 导致死循环加载
+        repository.threadCalls.last().result.complete(
+            controllableThreadPage(replyId = 20u, page = 2, hasMore = false).copy(totalPage = 2),
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.state.value.page?.currentPage)
+        assertEquals(2, viewModel.state.value.page?.totalPage)
+        assertFalse(viewModel.state.value.page?.hasMore == true)
+    }
+
+    @Test
+    fun initialLoadFallsBackWhenServerReturnsZeroPageNumbers() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository()
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 2u, page = 1, hasMore = false).copy(
+                currentPage = 0,
+                totalPage = 0,
+                hasMore = false,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.state.value.page?.currentPage)
+        assertEquals(1, viewModel.state.value.page?.totalPage)
+        assertFalse(viewModel.state.value.page?.hasMore == true)
+    }
+
+    @Test
+    fun jumpToPageRespectsShrinkingTotalPageWithoutInfiniteLoop() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository()
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 2u, page = 1, hasMore = true).copy(totalPage = 5),
+        )
+        advanceUntilIdle()
+
+        viewModel.jumpToPage(4)
+        runCurrent()
+        repository.threadCalls.last().result.complete(
+            controllableThreadPage(replyId = 20u, page = 2, hasMore = false).copy(totalPage = 2),
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.state.value.page?.currentPage)
+        assertEquals(2, viewModel.state.value.page?.totalPage)
+        assertFalse(viewModel.state.value.page?.hasMore == true)
+        assertEquals(1, viewModel.state.value.pageJumpScrollNonce)
+    }
+
+    @Test
+    fun readingPositionRestoreTracksStartPageForSubsequentJumpRelocation() = runTest(dispatcher) {
+        val repository = ControllableThreadRepository(
+            readingPosition = ThreadReadingPosition(postId = 30u, floor = 30),
+        )
+        val viewModel = ThreadViewModel(42, repository)
+        runCurrent()
+        repository.threadCalls.single().result.complete(
+            controllableThreadPage(replyId = 30u, page = 3, hasMore = true).copy(totalPage = 5),
+        )
+        advanceUntilIdle()
+
+        assertEquals(3, viewModel.state.value.page?.currentPage)
+        assertEquals(ThreadReadingPosition(30u, 30), viewModel.state.value.readingPositionToRestore)
+
+        viewModel.loadMore()
+        runCurrent()
+        repository.threadCalls.last().result.complete(
+            controllableThreadPage(replyId = 40u, page = 4, hasMore = true).copy(totalPage = 5),
+        )
+        advanceUntilIdle()
+        assertEquals(4, viewModel.state.value.page?.currentPage)
+
+        // 当前列表累计覆盖 3..4 页，跳页到第 4 页不应被短路，应重定位为单页第 4 页
+        viewModel.jumpToPage(4)
+        runCurrent()
+        assertEquals(3, repository.threadCalls.size)
+        assertEquals(4, repository.threadCalls.last().page)
+        repository.threadCalls.last().result.complete(
+            controllableThreadPage(replyId = 41u, page = 4, hasMore = true).copy(totalPage = 5),
+        )
+        advanceUntilIdle()
+        assertEquals(listOf(41uL), viewModel.state.value.posts.map(Post::id))
+        assertEquals(1, viewModel.state.value.pageJumpScrollNonce)
+
+        // 已是单页第 4 页且无错误时，再次跳页到第 4 页应短路不重发请求
+        viewModel.jumpToPage(4)
+        runCurrent()
+        assertEquals(3, repository.threadCalls.size)
+    }
 }
 
-private class ControllableThreadRepository : ThreadRepository {
+private class ControllableThreadRepository(
+    private val readingPosition: ThreadReadingPosition? = null,
+) : ThreadRepository {
     data class ThreadCall(
         val page: Int,
         val sort: ThreadReplySort,
@@ -853,6 +987,8 @@ private class ControllableThreadRepository : ThreadRepository {
         subpostCalls += call
         return call.result.awaitIgnoringCancellation(call.cancelled)
     }
+
+    override suspend fun loadReadingPosition(threadId: Long): ThreadReadingPosition? = readingPosition
 }
 
 private suspend fun <T> CompletableDeferred<T>.awaitIgnoringCancellation(

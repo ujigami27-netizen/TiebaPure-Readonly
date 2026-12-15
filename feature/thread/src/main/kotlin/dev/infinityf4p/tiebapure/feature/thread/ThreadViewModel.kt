@@ -149,20 +149,11 @@ class ThreadViewModel(
             }.onSuccess { loadedPage ->
                 pendingJumpPage = null
                 updateThreadStateIfCurrent(generation, key) { current ->
-                    val mergedPage = mergeThreadMetadata(current.page, loadedPage).let { page ->
-                        // 防止服务端偶发返回 0 导致页码显示异常或顶部跳页入口消失
-                        val resolvedCurrentPage = page.currentPage.takeIf { it > 0 } ?: clampedPage
-                        val resolvedTotalPage = maxOf(
-                            page.totalPage,
-                            current.page?.totalPage ?: 1,
-                            resolvedCurrentPage,
-                        )
-                        page.copy(
-                            currentPage = resolvedCurrentPage,
-                            totalPage = resolvedTotalPage,
-                            hasMore = page.hasMore || resolvedCurrentPage < resolvedTotalPage,
-                        )
-                    }
+                    val mergedPage = resolveMergedPageNumbers(
+                        current = current.page,
+                        next = mergeThreadMetadata(current.page, loadedPage),
+                        fallbackPage = clampedPage,
+                    )
                     loadedStartPage = mergedPage.currentPage
                     current.copy(
                         page = mergedPage,
@@ -215,9 +206,14 @@ class ThreadViewModel(
                 ).also { ensureCurrentThreadRequest(generation, key) }
             }.onSuccess { nextPage ->
                 updateThreadStateIfCurrent(generation, key) { current ->
+                    val mergedPage = resolveMergedPageNumbers(
+                        current = current.page,
+                        next = mergeThreadMetadata(current.page, nextPage),
+                        fallbackPage = key.page,
+                    )
                     current.copy(
-                        page = mergeThreadMetadata(current.page, nextPage),
-                        posts = mergePosts(current.posts, nextPage.posts, nextPage.mainPost?.id),
+                        page = mergedPage,
+                        posts = mergePosts(current.posts, nextPage.posts, mergedPage.mainPost?.id),
                         isLoadingMore = false,
                     )
                 }
@@ -464,11 +460,16 @@ class ThreadViewModel(
                 if (!isCurrentThreadRequest(generation, key)) return@onSuccess
                 pendingRestorePosition = null
                 pendingInitialPostId = null
-                loadedStartPage = firstPage.currentPage
-                updateThreadStateIfCurrent(generation, key) {
-                    it.copy(
-                        page = firstPage,
-                        posts = mergePosts(emptyList(), firstPage.posts, firstPage.mainPost?.id),
+                updateThreadStateIfCurrent(generation, key) { current ->
+                    val normalizedPage = resolveMergedPageNumbers(
+                        current = if (discardCurrentContent) null else current.page,
+                        next = firstPage,
+                        fallbackPage = 1,
+                    )
+                    loadedStartPage = normalizedPage.currentPage
+                    current.copy(
+                        page = normalizedPage,
+                        posts = mergePosts(emptyList(), normalizedPage.posts, normalizedPage.mainPost?.id),
                         isInitialLoading = false,
                         isRefreshing = false,
                         failedJumpPage = null,
@@ -759,6 +760,30 @@ private fun mergeThreadMetadata(current: ThreadPage?, next: ThreadPage): ThreadP
     mainPostIsSummaryFallback = current?.mainPostIsSummaryFallback ?: next.mainPostIsSummaryFallback,
     isCollected = current?.isCollected ?: next.isCollected,
 )
+
+private fun resolveMergedPageNumbers(
+    current: ThreadPage?,
+    next: ThreadPage,
+    fallbackPage: Int,
+): ThreadPage {
+    // 仅在服务端偶发返回 0 或负数时启用兜底；若服务端返回了合法总页数（如删楼导致总页数收缩），则严格尊重服务端值避免死循环分页
+    val resolvedCurrentPage = next.currentPage.takeIf { it > 0 } ?: fallbackPage.coerceAtLeast(1)
+    val resolvedTotalPage = if (next.totalPage > 0) {
+        maxOf(next.totalPage, resolvedCurrentPage)
+    } else {
+        maxOf(current?.totalPage ?: 1, resolvedCurrentPage)
+    }
+    val resolvedHasMore = if (next.totalPage > 0) {
+        next.hasMore
+    } else {
+        next.hasMore || resolvedCurrentPage < resolvedTotalPage
+    }
+    return next.copy(
+        currentPage = resolvedCurrentPage,
+        totalPage = resolvedTotalPage,
+        hasMore = resolvedHasMore,
+    )
+}
 
 private fun ThreadPage.containsTargetPost(postId: ULong): Boolean =
     mainPost?.id == postId || posts.any { it.id == postId }

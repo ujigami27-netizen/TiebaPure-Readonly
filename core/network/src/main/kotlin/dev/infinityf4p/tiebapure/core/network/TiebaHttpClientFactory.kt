@@ -21,9 +21,11 @@ object TiebaHttpClientFactory {
     fun create(
         maximumResponseBytes: Long = MAXIMUM_API_RESPONSE_BYTES,
         readOnly: Boolean = false,
+        isReadOnly: (() -> Boolean)? = null,
         configure: OkHttpClient.Builder.() -> Unit = {},
     ): OkHttpClient {
         require(maximumResponseBytes > 0)
+        val readOnlyPredicate = isReadOnly ?: if (readOnly) ({ true }) else null
         return OkHttpClient.Builder()
             .cookieJar(CookieJar.NO_COOKIES)
             // A mutation may have reached Tieba before a connection failure.
@@ -41,7 +43,7 @@ object TiebaHttpClientFactory {
             .addInterceptor(ResponseSizeLimitInterceptor(maximumResponseBytes))
             .apply(configure)
             // 不可被外部配置放宽的不变式：只读拦截置于重定向与自定义拦截器之后，确保原始请求与 3xx 重定向目标均被拦截
-            .apply { if (readOnly) addInterceptor(ReadOnlyNetworkInterceptor()) }
+            .apply { if (readOnlyPredicate != null) addInterceptor(ReadOnlyNetworkInterceptor(readOnlyPredicate)) }
             .cookieJar(CookieJar.NO_COOKIES)
             .retryOnConnectionFailure(false)
             .followRedirects(false)

@@ -187,4 +187,129 @@ class ReadOnlyGuardTest {
             }
         }
     }
+
+    @Test
+    fun switchableNetworkInterceptorFollowsDynamicReadOnlyPredicate() {
+        runBlocking {
+            val server = MockWebServer()
+            server.start()
+            try {
+                var readOnly = true
+                val client = TiebaHttpClientFactory.create(isReadOnly = { readOnly })
+                val transport = TiebaTransport(client)
+                val writeRequest = Request.Builder()
+                    .url(server.url("/c/c/agree/opAgree"))
+                    .build()
+
+                assertFailsWith<TiebaNetworkException.InvalidRequest> {
+                    transport.writeBytes(writeRequest)
+                }
+                assertEquals(0, server.requestCount)
+
+                readOnly = false
+                server.enqueue(MockResponse.Builder().code(200).body("ok").build())
+                assertEquals("ok", transport.writeBytes(writeRequest).decodeToString())
+                assertEquals(1, server.requestCount)
+
+                readOnly = true
+                assertFailsWith<TiebaNetworkException.InvalidRequest> {
+                    transport.writeBytes(writeRequest)
+                }
+                assertEquals(1, server.requestCount)
+            } finally {
+                server.close()
+            }
+        }
+    }
+
+    @Test
+    fun switchableWriteServiceDelegatesWhenUnlockedAndProtectsRealLogout() {
+        runBlocking {
+            var readOnly = true
+            val delegate = RecordingTiebaWriteService()
+            val service = SwitchableTiebaWriteService(
+                isReadOnly = { readOnly },
+                delegate = delegate,
+            )
+            val account = Account(
+                uid = "1",
+                name = "reader",
+                displayName = "Reader",
+                portrait = "tb.1.test",
+                bduss = "bduss",
+                stoken = "stoken",
+                tbs = "test-tbs",
+            )
+            val forum = Forum(1L, "test", "test吧")
+
+            service.activateSession(account)
+            assertEquals(1, delegate.activateCalls)
+
+            // 默认只读拒绝写入
+            assertFailsWith<ContentSubmissionException.Unsupported> {
+                service.setForumFollowed(account, forum, true)
+            }
+            assertEquals(0, delegate.followForumCalls)
+
+            // 临时解锁后委托给上游原版实现
+            readOnly = false
+            service.setForumFollowed(account, forum, true)
+            assertEquals(1, delegate.followForumCalls)
+
+            // 只读上锁排空后，下次临时解锁应自动恢复会话准入
+            readOnly = true
+            service.drainForReadOnlyLock(account)
+            assertEquals(1, delegate.drainCalls)
+            readOnly = false
+            service.resumeForTemporaryUnlock(account)
+            assertEquals(2, delegate.activateCalls)
+
+            // 若发生真实登出（invalidateAndDrain），后续即使临时解锁也绝不误激活已登出会话
+            service.drainForReadOnlyLock(account)
+            service.invalidateAndDrain(account)
+            service.resumeForTemporaryUnlock(account)
+            assertEquals(2, delegate.activateCalls)
+        }
+    }
+}
+
+private class RecordingTiebaWriteService : TiebaWriteService {
+    var activateCalls = 0
+    var drainCalls = 0
+    var followForumCalls = 0
+
+    override suspend fun activateSession(account: Account) {
+        activateCalls += 1
+    }
+
+    override suspend fun invalidateAndDrain(account: Account) {
+        drainCalls += 1
+    }
+
+    override suspend fun setUserFollowed(account: Account, user: UserSummary, followed: Boolean) = Unit
+
+    override suspend fun setForumFollowed(account: Account, forum: Forum, followed: Boolean): dev.infinityf4p.tiebapure.core.model.ForumMembership {
+        followForumCalls += 1
+        return dev.infinityf4p.tiebapure.core.model.ForumMembership(forum.id, followed)
+    }
+
+    override suspend fun setPostLiked(
+        account: Account,
+        threadId: Long,
+        postId: ULong,
+        objectType: TiebaLikeObjectType,
+        liked: Boolean,
+    ) = Unit
+
+    override suspend fun setThreadFavorite(account: Account, threadId: Long, postId: ULong, favorited: Boolean) = Unit
+
+    override suspend fun signForum(account: Account, forum: Forum) =
+        dev.infinityf4p.tiebapure.core.model.ForumSignResult(forum.id, forum.name, false, 1, 1, 1)
+
+    override suspend fun updateOwnProfile(account: Account, request: UserProfileEditRequest) = Unit
+
+    override suspend fun deleteOwnThread(account: Account, target: OwnThreadDeletionTarget) = Unit
+
+    override suspend fun submitContent(account: Account, request: ContentSubmissionRequest) =
+        dev.infinityf4p.tiebapure.core.model.ContentSubmissionReceipt(1L, 1uL)
 }

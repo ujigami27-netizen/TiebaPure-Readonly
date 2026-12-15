@@ -53,6 +53,14 @@ data class SettingsHostState(
     val versionName: String = "未知",
 )
 
+data class ReadOnlyProtectionControl(
+    val isReadOnly: Boolean,
+    val remainingSeconds: Int = 0,
+    val unlockDurationMinutes: Int = 15,
+    val onUnlockTemporarily: () -> Unit,
+    val onRestoreReadOnly: () -> Unit,
+)
+
 data class SettingsAboutInfo(
     val versionName: String,
     val projectUrl: String = "https://github.com/infinityf4p/TiebaPure-Android",
@@ -63,6 +71,7 @@ data class SettingsAboutInfo(
     val authorName: String = "infinityf4p",
     val upstreamProjectUrl: String? = null,
     val upstreamAuthorName: String? = null,
+    val appName: String = "TiebaPure",
 )
 
 internal fun canAddBlocklistEntry(

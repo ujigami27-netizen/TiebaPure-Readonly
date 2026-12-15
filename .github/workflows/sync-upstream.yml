@@ -65,10 +65,12 @@ jobs:
 
           UPSTREAM_SHA="$(git rev-parse "upstream/$UPSTREAM_BRANCH")"
           UPSTREAM_SHORT="${UPSTREAM_SHA::7}"
+          BASE_SHA="$(git rev-parse HEAD)"
           COMMITS_FILE="$RUNNER_TEMP/upstream-commits.md"
           git log --oneline "HEAD..upstream/$UPSTREAM_BRANCH" > "$COMMITS_FILE"
 
           echo "has_updates=true" >> "$GITHUB_OUTPUT"
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
           echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
           echo "upstream_short=$UPSTREAM_SHORT" >> "$GITHUB_OUTPUT"
 
@@ -145,12 +147,25 @@ jobs:
           log-accepted-android-sdk-licenses: false
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
-      - name: Verify merged tree (unit tests, release lint, assembleRelease)
+      - name: Verify merged tree (unit tests, release lint, assembleRelease, R8 & licenses)
         if: steps.merge.outputs.needs_verify == 'true'
         id: verify
         continue-on-error: true
         run: |
           ./gradlew --no-daemon --stacktrace test lintRelease assembleRelease
+          RELEASE_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          R8_SEEDS="app/build/outputs/mapping/release/seeds.txt"
+          test -s "$RELEASE_APK"
+          test -s "$R8_SEEDS"
+          grep -Fq 'tieba.CommonRequestOuterClass$CommonRequest: int ClientType_' "$R8_SEEDS"
+          grep -Fq 'tieba.CommonRequestOuterClass$CommonRequest: java.lang.String ClientVersion_' "$R8_SEEDS"
+          for license in \
+            GPL-3.0-only.txt \
+            Apache-2.0.txt \
+            Protocol-Buffers-BSD-3-Clause.txt \
+            THIRD_PARTY_NOTICES.md; do
+            unzip -Z1 "$RELEASE_APK" | grep -Fxq "assets/licenses/$license"
+          done
 
       - name: Push to main or open/update sync PR
         id: finalize
@@ -158,52 +173,67 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           UPSTREAM_BRANCH: ${{ inputs.upstream_branch || 'main' }}
+          BASE_SHA: ${{ steps.merge.outputs.base_sha }}
           UPSTREAM_SHORT: ${{ steps.merge.outputs.upstream_short }}
           AUTO_MERGE: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.auto_merge) || 'true' }}
           VERIFY_OUTCOME: ${{ steps.verify.outcome }}
         run: |
           SYNC_BRANCH="sync/upstream"
           COMMITS_FILE="$RUNNER_TEMP/upstream-commits.md"
+          WORKFLOW_CHANGES="$(git diff --name-only "${BASE_SHA}..HEAD" -- .github/workflows/ || true)"
+
+          if [ -n "$WORKFLOW_CHANGES" ]; then
+            gh label create "upstream-conflict" \
+              --color "D93F0B" \
+              --description "Automated upstream sync requires manual action" >/dev/null 2>&1 || true
+
+            ISSUE_BODY="$RUNNER_TEMP/workflow-change-issue.md"
+            {
+              echo "上游 \`infinityf4p/TiebaPure-Android:${UPSTREAM_BRANCH}\`（\`${UPSTREAM_SHORT}\`）已无冲突合并，但合并区间包含 \`.github/workflows/\` 变更。"
+              echo ""
+              if [ "$VERIFY_OUTCOME" = "success" ]; then
+                echo "> 自动验证（\`test lintRelease assembleRelease\`、R8 与开源许可证校验）已全部通过。"
+              else
+                echo "> [!WARNING]"
+                echo "> 自动验证未通过，请在本地合并后优先排查工作流日志中的测试或 Lint 报错。"
+              fi
+              echo ""
+              echo "由于 GitHub 安全限制，默认 \`GITHUB_TOKEN\` 无权推送包含工作流文件变更的提交（无论是推 \`main\` 还是推 \`sync/upstream\`），请在本地执行以下命令完成同步："
+              echo ""
+              echo "### 涉及的工作流文件"
+              printf '%s\n' "$WORKFLOW_CHANGES" | sed 's/^/- `/' | sed 's/$/`/'
+              echo ""
+              echo "### 上游新增提交"
+              sed 's/^/- /' "$COMMITS_FILE"
+              echo ""
+              echo '```bash'
+              echo "git fetch upstream ${UPSTREAM_BRANCH} --tags"
+              echo "git merge upstream/${UPSTREAM_BRANCH}"
+              echo "./gradlew --no-daemon test lintRelease assembleRelease"
+              echo "git push origin main --tags"
+              echo '```'
+            } > "$ISSUE_BODY"
+
+            EXISTING_ISSUE="$(gh issue list --state open --label upstream-conflict --json number --jq '.[0].number // empty')"
+            if [ -n "$EXISTING_ISSUE" ]; then
+              gh issue edit "$EXISTING_ISSUE" \
+                --title "chore: 上游含工作流变更需本地推送 (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
+                --body-file "$ISSUE_BODY"
+            else
+              gh issue create \
+                --label "upstream-conflict" \
+                --title "chore: 上游含工作流变更需本地推送 (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
+                --body-file "$ISSUE_BODY"
+            fi
+            echo "merged_to_main=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Upstream updated .github/workflows/ in ${BASE_SHA}..HEAD; created/updated Issue for local push."
+            if [ "$VERIFY_OUTCOME" != "success" ]; then
+              exit 1
+            fi
+            exit 0
+          fi
 
           if [ "$VERIFY_OUTCOME" = "success" ] && [ "$AUTO_MERGE" = "true" ]; then
-            WORKFLOW_CHANGES="$(git diff --name-only HEAD~1..HEAD -- .github/workflows/ || true)"
-            if [ -n "$WORKFLOW_CHANGES" ]; then
-              gh label create "upstream-conflict" \
-                --color "D93F0B" \
-                --description "Automated upstream sync requires manual action" >/dev/null 2>&1 || true
-
-              ISSUE_BODY="$RUNNER_TEMP/workflow-change-issue.md"
-              {
-                echo "上游 \`infinityf4p/TiebaPure-Android:${UPSTREAM_BRANCH}\`（\`${UPSTREAM_SHORT}\`）已无冲突合并且通过全量验证，但包含 \`.github/workflows/\` 变更。"
-                echo ""
-                echo "由于 GitHub 安全限制，默认 \`GITHUB_TOKEN\` 无权推送工作流文件变更，请在本地执行以下命令完成同步："
-                echo ""
-                echo "### 涉及的工作流文件"
-                printf '%s\n' "$WORKFLOW_CHANGES" | sed 's/^/- `/' | sed 's/$/`/'
-                echo ""
-                echo '```bash'
-                echo "git fetch upstream ${UPSTREAM_BRANCH} --tags"
-                echo "git merge upstream/${UPSTREAM_BRANCH}"
-                echo "git push origin main --tags"
-                echo '```'
-              } > "$ISSUE_BODY"
-
-              EXISTING_ISSUE="$(gh issue list --state open --label upstream-conflict --json number --jq '.[0].number // empty')"
-              if [ -n "$EXISTING_ISSUE" ]; then
-                gh issue edit "$EXISTING_ISSUE" \
-                  --title "chore: 上游含工作流变更需本地推送 (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
-                  --body-file "$ISSUE_BODY"
-              else
-                gh issue create \
-                  --label "upstream-conflict" \
-                  --title "chore: 上游含工作流变更需本地推送 (${UPSTREAM_BRANCH} @ ${UPSTREAM_SHORT})" \
-                  --body-file "$ISSUE_BODY"
-              fi
-              echo "merged_to_main=false" >> "$GITHUB_OUTPUT"
-              echo "::warning::Upstream updated .github/workflows/; created/updated Issue for local push."
-              exit 0
-            fi
-
             git push origin HEAD:main
             for tag in $(git tag --list 'v*' --merged "upstream/$UPSTREAM_BRANCH"); do
               if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
@@ -234,9 +264,9 @@ jobs:
             echo ""
             if [ "$VERIFY_OUTCOME" != "success" ]; then
               echo "> [!WARNING]"
-              echo "> 合并无冲突，但自动验证（\`test lintRelease assembleRelease\`）未通过，已暂停自动合入 \`main\`，请查看本次工作流日志修复后合并。"
+              echo "> 合并无冲突，但自动验证（\`test lintRelease assembleRelease\`、R8 与开源许可证校验）未通过，已暂停自动合入 \`main\`，请查看本次工作流日志修复后合并。"
             else
-              echo "> 已通过 \`test lintRelease assembleRelease\` 全量验证（本次以手动审核模式运行，未自动合入 \`main\`）。"
+              echo "> 已通过 \`test lintRelease assembleRelease\`、R8 与开源许可证全量验证（本次以手动审核模式运行，未自动合入 \`main\`）。"
             fi
             echo ""
             echo "### 上游新增提交"

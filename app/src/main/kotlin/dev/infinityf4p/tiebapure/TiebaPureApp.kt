@@ -95,11 +95,15 @@ import dev.infinityf4p.tiebapure.core.model.ContentSubmissionKind
 import dev.infinityf4p.tiebapure.core.model.ContentSubmissionTarget
 import dev.infinityf4p.tiebapure.core.model.Forum
 import dev.infinityf4p.tiebapure.core.model.ImageContent
+import dev.infinityf4p.tiebapure.core.model.TiebaLikeObjectType
 import dev.infinityf4p.tiebapure.core.model.UserRelationshipKind
 import dev.infinityf4p.tiebapure.core.model.UserSummary
+import dev.infinityf4p.tiebapure.core.model.mutationOutcomeUnknownMessageOrNull
 import dev.infinityf4p.tiebapure.feature.account.AccountDestination
 import dev.infinityf4p.tiebapure.feature.account.BrowsingHistoryRoute
 import dev.infinityf4p.tiebapure.feature.account.BrowsingHistoryViewModel
+import dev.infinityf4p.tiebapure.feature.account.EditProfileRoute
+import dev.infinityf4p.tiebapure.feature.account.EditProfileViewModel
 import dev.infinityf4p.tiebapure.feature.account.FollowingUpdatesRoute
 import dev.infinityf4p.tiebapure.feature.account.FollowingUpdatesViewModel
 import dev.infinityf4p.tiebapure.feature.account.LoginRoute
@@ -114,6 +118,9 @@ import dev.infinityf4p.tiebapure.feature.account.UserProfileRoute
 import dev.infinityf4p.tiebapure.feature.account.UserProfileViewModel
 import dev.infinityf4p.tiebapure.feature.account.UserRelationshipsRoute
 import dev.infinityf4p.tiebapure.feature.account.UserRelationshipsViewModel
+import dev.infinityf4p.tiebapure.feature.composer.ComposerSubmissionCapability
+import dev.infinityf4p.tiebapure.feature.composer.ComposerViewModel
+import dev.infinityf4p.tiebapure.feature.composer.ContentComposerRoute
 import dev.infinityf4p.tiebapure.feature.forum.ForumHubRoute
 import dev.infinityf4p.tiebapure.feature.forum.ForumHubViewModel
 import dev.infinityf4p.tiebapure.feature.forum.ForumThreadsCallbacks
@@ -130,6 +137,7 @@ import dev.infinityf4p.tiebapure.feature.search.SearchScope
 import dev.infinityf4p.tiebapure.feature.search.SearchViewModel
 import dev.infinityf4p.tiebapure.feature.settings.AboutSettingsScreen
 import dev.infinityf4p.tiebapure.feature.settings.BlocklistSettingsRoute
+import dev.infinityf4p.tiebapure.feature.settings.ReadOnlyProtectionControl
 import dev.infinityf4p.tiebapure.feature.settings.ReadingSettingsRoute
 import dev.infinityf4p.tiebapure.feature.settings.SettingsDestination
 import dev.infinityf4p.tiebapure.feature.settings.SettingsHostState
@@ -450,6 +458,8 @@ private fun AppNavigationHost(
 ) {
     val context = LocalContext.current
     val account by container.account.collectAsStateWithLifecycle()
+    val readOnlyState by container.readOnlyController.state.collectAsStateWithLifecycle()
+    val isReadOnly = readOnlyState.isReadOnly
     val savedThreadEntries by container.savedThreads.entries.collectAsStateWithLifecycle(initialValue = emptyList())
     val accountSessionKey = sessionViewModelKey(account)
     val scope = rememberCoroutineScope()
@@ -516,8 +526,24 @@ private fun AppNavigationHost(
         }
     }
 
-    val openComposer: (ContentSubmissionTarget) -> Unit = { _ ->
-        message = "当前为纯只读版本，不支持发帖或回复。"
+    val openComposer: (ContentSubmissionTarget) -> Unit = { target ->
+        if (isReadOnly) {
+            message = "当前处于只读保护模式，可在「设置 → 只读保护」临时解除。"
+        } else {
+            val enabled = when (target.kind) {
+                ContentSubmissionKind.NewThread -> settings.postingEnabled
+                else -> settings.replyingEnabled
+            }
+            when {
+                account == null -> message = "请先登录贴吧账号。"
+                !enabled -> message = if (target.kind == ContentSubmissionKind.NewThread) {
+                    "请先在设置中开启允许发帖。"
+                } else {
+                    "请先在设置中开启允许回帖。"
+                }
+                else -> destinationNavController.navigate(composerRoute(target))
+            }
+        }
     }
 
     Box(modifier.background(MaterialTheme.colorScheme.background)) {
@@ -543,31 +569,58 @@ private fun AppNavigationHost(
                         programmaticRefreshRequest = homeRefreshRequest,
                         mediaLoadingPolicy = settings.reading.mediaLoading,
                         callbacks = HomeCallbacks(
-                            canLike = false,
+                            canLike = !isReadOnly && settings.likingEnabled,
                             onOpenSearch = { destinationNavController.navigate(Routes.Search) },
-                        onOpenThread = {
-                            container.featureRepositories.rememberThreadSummary(it)
-                            destinationNavController.navigate(threadRoute(it.id))
-                        },
-                        onOpenComments = {
-                            container.featureRepositories.rememberThreadSummary(it)
-                            destinationNavController.navigate(
-                                threadRoute(it.id, initialDestination = ThreadInitialDestination.Replies),
-                            )
-                        },
-                        onOpenForum = { destinationNavController.navigate(forumRoute(it)) },
-                        onOpenUser = { destinationNavController.navigate(userRoute(it)) },
-                        onBlockForum = { forum ->
-                            scope.launch {
-                                runCatching { container.addBlockedForum(forum) }
-                                    .onSuccess { home.removeForum(forum) }
-                                    .onFailure { message = readableMessage(it) }
-                            }
-                        },
-                        onToggleLike = {
-                            message = "当前为纯只读版本，不支持点赞。"
-                        },
-                        onOpenMedia = openThreadMedia,
+                            onOpenThread = {
+                                container.featureRepositories.rememberThreadSummary(it)
+                                destinationNavController.navigate(threadRoute(it.id))
+                            },
+                            onOpenComments = {
+                                container.featureRepositories.rememberThreadSummary(it)
+                                destinationNavController.navigate(
+                                    threadRoute(it.id, initialDestination = ThreadInitialDestination.Replies),
+                                )
+                            },
+                            onOpenForum = { destinationNavController.navigate(forumRoute(it)) },
+                            onOpenUser = { destinationNavController.navigate(userRoute(it)) },
+                            onBlockForum = { forum ->
+                                scope.launch {
+                                    runCatching { container.addBlockedForum(forum) }
+                                        .onSuccess { home.removeForum(forum) }
+                                        .onFailure { message = readableMessage(it) }
+                                }
+                            },
+                            onToggleLike = { thread ->
+                                val current = account
+                                val firstPostId = thread.firstPostId
+                                when {
+                                    isReadOnly -> message = "当前处于只读保护模式，不支持点赞。"
+                                    !settings.likingEnabled -> message = "请先在设置中开启允许点赞。"
+                                    current == null -> message = "登录后才能点赞。"
+                                    firstPostId == null -> message = "暂时无法获取该帖的点赞信息。"
+                                    else -> home.beginLikeMutation(thread.id)?.let { currentThread ->
+                                        scope.launch {
+                                            val targetLiked = !currentThread.isLiked
+                                            runCatching {
+                                                container.mutationRepository.setPostLiked(
+                                                    current,
+                                                    thread.id,
+                                                    firstPostId,
+                                                    TiebaLikeObjectType.Thread,
+                                                    targetLiked,
+                                                )
+                                            }.onSuccess { home.completeLikeMutation(thread.id, targetLiked) }
+                                                .onFailure {
+                                                    val unknown = it.mutationOutcomeUnknownMessageOrNull()
+                                                    if (unknown != null) home.markLikeOutcomeUnknown(thread.id, unknown)
+                                                    else home.failLikeMutation(thread.id)
+                                                    message = unknown ?: readableMessage(it)
+                                                }
+                                        }
+                                    }
+                                }
+                            },
+                            onOpenMedia = openThreadMedia,
                         ),
                     )
                 }
@@ -660,13 +713,13 @@ private fun AppNavigationHost(
                 val name = Uri.decode(entry.arguments?.getString("forumName").orEmpty()).removeSuffix("吧")
                 val forum = Forum(0, name, "${name}吧")
                 val forumViewModel: ForumThreadsViewModel = viewModel(
-                    key = "forum-$name-$accountSessionKey",
+                    key = "forum-$name-$accountSessionKey-${if (isReadOnly) "ro" else "rw"}",
                     factory = factory {
                         ForumThreadsViewModel(
                             forum,
                             container.featureRepositories.forumThreads,
-                            // 纯只读模式禁用吧关注与发帖状态查询，避免多余请求与误弹窗
-                            UnavailableForumInteractionPort,
+                            // 只读模式禁用吧关注与发帖状态查询，避免多余请求；临时解锁后恢复原版交互端口
+                            if (isReadOnly) UnavailableForumInteractionPort else container.featureRepositories.forumInteraction,
                             container.featureRepositories.forumHub,
                             container.featureRepositories.forumInfo,
                         )
@@ -677,8 +730,8 @@ private fun AppNavigationHost(
                     mediaLoadingPolicy = settings.reading.mediaLoading,
                     callbacks = ForumThreadsCallbacks(
                         capabilities = ForumThreadsCapabilities(
-                            canCreateThread = false,
-                            canFollowForum = false,
+                            canCreateThread = !isReadOnly && settings.postingEnabled,
+                            canFollowForum = !isReadOnly,
                         ),
                         onBack = { navController.popBackStack() },
                         onSearch = { navController.navigate("search/forum/${Uri.encode(it.name)}") },
@@ -725,9 +778,9 @@ private fun AppNavigationHost(
                     viewModelSessionKey = accountSessionKey,
                     repository = container.featureRepositories.thread,
                     capabilities = ThreadCapabilities(
-                        canReply = false,
-                        canLike = false,
-                        canCollect = false,
+                        canReply = !isReadOnly && settings.replyingEnabled,
+                        canLike = !isReadOnly && settings.likingEnabled,
+                        canCollect = !isReadOnly,
                     ),
                     onCollectionChanged = { collected ->
                         navController.previousBackStackEntry
@@ -745,7 +798,11 @@ private fun AppNavigationHost(
                         if (target == null) message = "帖子信息尚未加载完整，请刷新后重试。" else openComposer(target)
                     },
                     onUserClick = { navController.navigate(userRoute(UserSummary(it, "", "", ""))) },
-                    onLinkClick = { openPublicLink(context, it) },
+                    onLinkClick = { url ->
+                        if (!openPublicLink(context, url)) {
+                            message = "未找到可打开网页的应用，请手动访问：$url"
+                        }
+                    },
                     onShare = { sharePublicLink(context, it) },
                     onSave = { page, loadedPosts ->
                         if (!isSavingThread) {
@@ -806,9 +863,14 @@ private fun AppNavigationHost(
                     UserProfileRoute(
                         viewModel = profile,
                         onBack = { navController.popBackStack() },
-                        readOnly = true,
+                        readOnly = isReadOnly,
                         onEditProfile = {
-                            message = "当前为纯只读版本，不支持编辑个人资料。"
+                            if (isReadOnly) {
+                                message = "当前处于只读保护模式，可在「设置 → 只读保护」临时解除。"
+                            } else {
+                                container.stageProfileEdit(it)
+                                navController.navigate(Routes.EditProfile)
+                            }
                         },
                         onOpenRelationship = { following ->
                             navController.navigate(
@@ -901,7 +963,7 @@ private fun AppNavigationHost(
                     onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Routes.Login) },
                     onOpenFavorite = { navController.navigate(threadRoute(it.threadId, it.markedPostId)) },
-                    readOnly = true,
+                    readOnly = isReadOnly,
                 )
             }
 
@@ -936,7 +998,11 @@ private fun AppNavigationHost(
                     onBack = { navController.popBackStack() },
                     onForumClick = { navController.navigate(forumRoute(it)) },
                     onUserClick = { navController.navigate(userRoute(UserSummary(it, "", "", ""))) },
-                    onLinkClick = { openPublicLink(context, it) },
+                    onLinkClick = { url ->
+                        if (!openPublicLink(context, url)) {
+                            message = "未找到可打开网页的应用，请手动访问：$url"
+                        }
+                    },
                     onShare = { sharePublicLink(context, "https://tieba.baidu.com/p/$threadId") },
                     onDownloadImage = requestImageDownload,
                     onSaveImage = saveImageAction,
@@ -944,7 +1010,27 @@ private fun AppNavigationHost(
             }
 
             composable(Routes.EditProfile) {
-                MissingStatePage("当前为纯只读版本，不支持编辑个人资料。", navController::popBackStack)
+                val pending = container.profilePendingEdit
+                val ownsPendingProfile = account?.uid?.toLongOrNull() == pending?.user?.id
+                when {
+                    isReadOnly -> MissingStatePage("当前处于只读保护模式，不支持编辑个人资料。", navController::popBackStack)
+                    pending == null || !ownsPendingProfile ->
+                        MissingStatePage("需要重新进入个人主页后再编辑资料", navController::popBackStack)
+                    else -> {
+                        val edit: EditProfileViewModel = viewModel(
+                            key = "edit-profile-${pending.user.id}-$accountSessionKey",
+                            factory = factory { EditProfileViewModel(pending, container.accountFeatures.profileEdit) },
+                        )
+                        EditProfileRoute(
+                            viewModel = edit,
+                            onBack = { navController.popBackStack() },
+                            onSaved = {
+                                container.stageProfileEdit(null)
+                                navController.popBackStack()
+                            },
+                        )
+                    }
+                }
             }
 
             composable(Routes.Settings) {
@@ -952,7 +1038,14 @@ private fun AppNavigationHost(
                     SettingsRoute(
                         viewModel = settingsViewModel,
                         host = SettingsHostState(account, versionName),
-                        readOnly = true,
+                        readOnly = isReadOnly,
+                        readOnlyProtection = ReadOnlyProtectionControl(
+                            isReadOnly = isReadOnly,
+                            remainingSeconds = readOnlyState.remainingSeconds,
+                            unlockDurationMinutes = TemporaryWriteAccessController.DEFAULT_UNLOCK_MINUTES,
+                            onUnlockTemporarily = { container.readOnlyController.unlockTemporarily() },
+                            onRestoreReadOnly = { container.readOnlyController.restoreReadOnly() },
+                        ),
                         onOpen = { destination ->
                             navController.navigate(
                                 when (destination) {
@@ -976,14 +1069,59 @@ private fun AppNavigationHost(
                 BackPage("关于", navController::popBackStack) {
                     AboutSettingsScreen(
                         info = ReadOnlyForkConfig.aboutInfo(versionName),
-                        readOnly = true,
-                        onOpenUrl = { openPublicLink(context, it) },
+                        readOnly = isReadOnly,
+                        isForkBrand = true,
+                        onOpenUrl = { url ->
+                            if (!openPublicLink(context, url)) {
+                                message = "未找到可打开网页的应用，请手动访问：$url"
+                            }
+                        },
                     )
                 }
             }
 
-            composable(Routes.Composer) {
-                MissingStatePage("当前为纯只读版本，不支持发帖或回复。", navController::popBackStack)
+            composable(Routes.Composer) { entry ->
+                val target = composerTargetFrom(entry)
+                val current = account
+                when {
+                    isReadOnly -> MissingStatePage("当前处于只读保护模式，不支持发帖或回复。", navController::popBackStack)
+                    target == null -> MissingStatePage("发布目标无效，请返回后重试", navController::popBackStack)
+                    current == null -> MissingStatePage("请先登录贴吧账号", navController::popBackStack)
+                    else -> {
+                        val composer: ComposerViewModel = viewModel(
+                            key = "composer-${composerRoute(target)}-$accountSessionKey",
+                            factory = ComposerViewModel.factory(
+                                accountId = current.id,
+                                target = target,
+                                repository = container.composerRepository,
+                                riskAcknowledged = settings.submissionRiskAcknowledged,
+                            ),
+                        )
+                        ContentComposerRoute(
+                            viewModel = composer,
+                            submissionCapability = ComposerSubmissionCapability.fromSettings(
+                                kind = target.kind,
+                                enabled = contentSubmissionEnabled(
+                                    target.kind,
+                                    settings.postingEnabled,
+                                    settings.replyingEnabled,
+                                ),
+                            ),
+                            onCancel = { navController.popBackStack() },
+                            onAcknowledgeRisk = {
+                                scope.launch { container.settingsRepository.acknowledgeSubmissionRisk() }
+                            },
+                            onSent = { receipt ->
+                                navController.popBackStack()
+                                if (target.kind == ContentSubmissionKind.NewThread) {
+                                    navController.navigate(threadRoute(receipt.threadId))
+                                } else {
+                                    message = "已提交，请刷新帖子确认显示结果。"
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
 
@@ -1160,7 +1298,6 @@ private fun userFrom(entry: NavBackStackEntry): UserSummary? {
     return UserSummary(id, displayName, displayName, "")
 }
 
-@Suppress("unused")
 private fun composerRoute(target: ContentSubmissionTarget): String = listOf(
     "compose",
     target.kind.name,
@@ -1174,7 +1311,6 @@ private fun composerRoute(target: ContentSubmissionTarget): String = listOf(
     Uri.encode(target.replyUser?.resolvedDisplayName.orEmpty().ifBlank { "-" }),
 ).joinToString("/")
 
-@Suppress("unused")
 private fun composerTargetFrom(entry: NavBackStackEntry): ContentSubmissionTarget? {
     val arguments = entry.arguments ?: return null
     val kind = arguments.getString("kind")?.let { raw ->
@@ -1229,10 +1365,10 @@ private fun appVersionName(context: Context): String = runCatching {
 private fun readableMessage(error: Throwable): String =
     error.message?.takeIf(String::isNotBlank) ?: "操作失败，请稍后重试。"
 
-private fun openPublicLink(context: Context, rawUrl: String) {
-    val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return
-    if (uri.scheme != "https") return
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+private fun openPublicLink(context: Context, rawUrl: String): Boolean {
+    val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
+    if (uri.scheme != "https") return false
+    return runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.isSuccess
 }
 
 private fun sharePublicLink(context: Context, rawUrl: String) {

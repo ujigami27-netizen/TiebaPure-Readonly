@@ -31,6 +31,8 @@ import androidx.compose.material.icons.outlined.FontDownload
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.outlined.ThumbUpOffAlt
@@ -93,6 +95,7 @@ fun SettingsRoute(
     host: SettingsHostState,
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
+    readOnlyProtection: ReadOnlyProtectionControl? = null,
     onOpen: (SettingsDestination) -> Unit,
 ) {
     val featureState by viewModel.state.collectAsStateWithLifecycle()
@@ -107,6 +110,7 @@ fun SettingsRoute(
         ),
         modifier = modifier,
         readOnly = readOnly,
+        readOnlyProtection = readOnlyProtection,
         onAppearanceChange = viewModel::setAppearance,
         onPostingEnabledChange = viewModel::setPostingEnabled,
         onReplyingEnabledChange = viewModel::setReplyingEnabled,
@@ -161,6 +165,7 @@ fun SettingsScreen(
     state: SettingsUiState,
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
+    readOnlyProtection: ReadOnlyProtectionControl? = null,
     onAppearanceChange: (SettingsAppearance) -> Unit,
     onPostingEnabledChange: (Boolean) -> Unit,
     onReplyingEnabledChange: (Boolean) -> Unit,
@@ -171,6 +176,7 @@ fun SettingsScreen(
     onLogout: () -> Unit,
 ) {
     var confirmsLogout by remember { mutableStateOf(false) }
+    var confirmsTemporaryUnlock by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 24.dp),
@@ -214,7 +220,7 @@ fun SettingsScreen(
             }
             SettingsFooter(
                 if (readOnly) {
-                    "当前为纯只读版本：已从网络层和界面禁用了发帖、回帖、点赞、关注、云端收藏与签到等写入操作。阅读设置、离线保存和屏蔽规则仅保存在本机（关键词屏蔽支持 /正则/ 格式）。"
+                    "贴吧Peace 专注安静纯粹的阅读体验，已在网络层与界面禁用发帖、回帖、点赞、关注、云端收藏与签到等写入操作。阅读偏好、离线帖子与屏蔽规则均保存在本机，关键词屏蔽支持 /正则/ 语法。"
                 } else {
                     "发帖和回帖使用非官方实验接口。开启并使用后，可能触发贴吧风控，造成内容被隐藏或删除、账号功能受限；极端情况下账号可能被冻结。请确认能够承担风险后再使用。关闭点赞后仍会显示点赞数量；设置和屏蔽规则仅保存在本机。"
                 },
@@ -267,6 +273,37 @@ fun SettingsScreen(
                 )
             }
         }
+        readOnlyProtection?.let { protection ->
+            item { ReaderSectionHeader("只读保护") }
+            item {
+                SettingsSectionSurface {
+                    if (protection.isReadOnly) {
+                        ReaderNavigationRow(
+                            title = "临时恢复正常交互",
+                            icon = Icons.Outlined.LockOpen,
+                            subtitle = "仅本次运行有效，${protection.unlockDurationMinutes} 分钟后或重启应用自动恢复只读",
+                            onClick = { confirmsTemporaryUnlock = true },
+                        )
+                    } else {
+                        val remainingLabel = formatProtectionCountdown(protection.remainingSeconds)
+                        ReaderNavigationRow(
+                            title = "立即恢复只读保护",
+                            icon = Icons.Outlined.Lock,
+                            subtitle = "临时交互中（剩余 $remainingLabel），到期或重启应用将自动锁回",
+                            trailing = remainingLabel,
+                            onClick = protection.onRestoreReadOnly,
+                        )
+                    }
+                }
+                SettingsFooter(
+                    if (protection.isReadOnly) {
+                        "此项不会保存到本机磁盘。遇到确需回复、点赞、关注或收藏的场景时可短期解锁，重启后始终回到默认纯只读。"
+                    } else {
+                        "已临时恢复上游原版完整交互通道；发帖、回帖与点赞仍需在上方按需开启。点击上方按钮可随时立即恢复只读保护。"
+                    },
+                )
+            }
+        }
     }
 
     if (confirmsLogout) {
@@ -278,6 +315,30 @@ fun SettingsScreen(
                 TextButton(onClick = { confirmsLogout = false; onLogout() }) { Text("退出登录") }
             },
             dismissButton = { TextButton(onClick = { confirmsLogout = false }) { Text("取消") } },
+        )
+    }
+
+    if (confirmsTemporaryUnlock && readOnlyProtection != null) {
+        AlertDialog(
+            onDismissRequest = { confirmsTemporaryUnlock = false },
+            title = { Text("临时解除只读保护？") },
+            text = {
+                Text(
+                    "解除后本次运行将临时恢复贴吧原版交互（关注、收藏、签到、编辑资料，以及按需开启的发帖/回帖/点赞）。\n\n" +
+                        "该状态仅保存在内存中，${readOnlyProtection.unlockDurationMinutes} 分钟后或重启应用将自动恢复纯只读保护。",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmsTemporaryUnlock = false
+                        readOnlyProtection.onUnlockTemporarily()
+                    },
+                ) { Text("确认解锁（${readOnlyProtection.unlockDurationMinutes} 分钟）") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmsTemporaryUnlock = false }) { Text("取消") }
+            },
         )
     }
 }
@@ -682,9 +743,10 @@ fun AboutSettingsScreen(
     info: SettingsAboutInfo,
     modifier: Modifier = Modifier,
     readOnly: Boolean = false,
+    isForkBrand: Boolean = readOnly,
     onOpenUrl: (String) -> Unit,
 ) {
-    val appTitle = if (readOnly) "TiebaPure ReadOnly" else "TiebaPure"
+    val appTitle = if (isForkBrand) info.appName else "TiebaPure"
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 24.dp),
@@ -698,10 +760,13 @@ fun AboutSettingsScreen(
                 Text(appTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text("版本 ${info.versionName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    if (readOnly) {
-                        "以纯粹阅读为主的非官方百度贴吧只读客户端；已从网络层与界面禁用了发帖、回帖、点赞、关注、云端收藏与签到等写入操作。与百度公司及贴吧官方无隶属、授权或认可关系。"
-                    } else {
-                        "以浏览为主的非官方百度贴吧客户端；登录后支持关注、点赞，以及实验性的发帖与回复。与百度公司及贴吧官方无隶属、授权或认可关系。"
+                    when {
+                        isForkBrand && readOnly ->
+                            "一款克制、宁静、专注纯粹阅读的第三方百度贴吧客户端。默认从网络层与界面禁用了发帖、回帖、点赞、关注、云端收藏与签到等写入操作，让浏览回归安静与安心。与百度公司及贴吧官方无隶属、授权或认可关系。"
+                        isForkBrand ->
+                            "当前处于临时交互模式（将在倒计时结束或重启应用后自动恢复纯只读保护）。与百度公司及贴吧官方无隶属、授权或认可关系。"
+                        else ->
+                            "以浏览为主的非官方百度贴吧客户端；登录后支持关注、点赞，以及实验性的发帖与回复。与百度公司及贴吧官方无隶属、授权或认可关系。"
                     },
                 )
             }
@@ -710,19 +775,19 @@ fun AboutSettingsScreen(
         item {
             SettingsSectionSurface {
                 Column {
-                    if (readOnly) {
+                    if (isForkBrand) {
                         ReaderNavigationRow(
                             title = "检查更新",
                             icon = Icons.Outlined.Refresh,
-                            subtitle = "前往 TiebaPure-Readonly Releases 获取新版",
+                            subtitle = "前往 GitHub Releases 获取最新版",
                         ) { onOpenUrl(info.releasesUrl) }
                         ReaderNavigationRow(
                             title = "查看源代码",
                             icon = Icons.Outlined.Link,
-                            subtitle = "TiebaPure-Readonly",
+                            subtitle = "$appTitle (TiebaPure-Readonly)",
                         ) { onOpenUrl(info.projectUrl) }
                         ReaderNavigationRow(
-                            title = "分支维护",
+                            title = "项目维护",
                             subtitle = info.authorName,
                         ) { onOpenUrl(info.authorUrl) }
                         info.upstreamProjectUrl?.let { upstreamUrl ->
@@ -731,7 +796,7 @@ fun AboutSettingsScreen(
                                 ?.let { "TiebaPure-Android ($it)" }
                                 ?: "TiebaPure-Android"
                             ReaderNavigationRow(
-                                title = "上游项目",
+                                title = "上游致谢",
                                 icon = Icons.Outlined.Link,
                                 subtitle = upstreamSubtitle,
                             ) { onOpenUrl(upstreamUrl) }
@@ -771,6 +836,13 @@ internal fun appearanceLabel(value: SettingsAppearance): String = when (value) {
     SettingsAppearance.System -> "跟随系统"
     SettingsAppearance.Light -> "浅色"
     SettingsAppearance.Dark -> "深色"
+}
+
+internal fun formatProtectionCountdown(remainingSeconds: Int): String {
+    val clamped = remainingSeconds.coerceAtLeast(0)
+    val minutes = clamped / 60
+    val seconds = clamped % 60
+    return "%02d:%02d".format(java.util.Locale.US, minutes, seconds)
 }
 
 private fun appearanceIcon(value: SettingsAppearance): ImageVector = when (value) {

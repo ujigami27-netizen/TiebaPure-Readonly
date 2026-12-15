@@ -197,7 +197,8 @@ fun MeScreen(
                 Column {
                     ReaderNavigationRow("设置", icon = Icons.Outlined.Settings) { onOpen(AccountDestination.Settings) }
                     ReaderNavigationRow(
-                        title = if (readOnly) "关于 TiebaPure ReadOnly" else "关于 TiebaPure",
+                        // 本应用始终以「贴吧Peace」品牌发布，临时解除只读不改变关于页入口名称
+                        title = "关于 贴吧Peace",
                         icon = Icons.Outlined.Info,
                     ) { onOpen(AccountDestination.About) }
                 }

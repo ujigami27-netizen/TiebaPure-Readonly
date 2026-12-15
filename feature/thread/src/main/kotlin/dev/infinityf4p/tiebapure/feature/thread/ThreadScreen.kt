@@ -71,6 +71,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -358,6 +360,9 @@ fun ThreadScreen(
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 1.dp)
+                                .semantics {
+                                    contentDescription = "跳转页码，当前第 ${page.currentPage} 页，共 ${page.totalPage} 页"
+                                }
                                 .testTag("thread-jump-page-action"),
                         ) {
                             Text(
@@ -589,9 +594,10 @@ fun ThreadScreen(
     if (showJumpPageDialog) {
         val currentPage = state.page?.currentPage ?: 1
         val totalPage = (state.page?.totalPage ?: 1).coerceAtLeast(1)
-        var pageInput by remember(showJumpPageDialog, currentPage, totalPage) { mutableStateOf("") }
+        var pageInput by rememberSaveable { mutableStateOf("") }
         val parsedTarget = pageInput.trim().toIntOrNull()
         val canSubmitInput = parsedTarget != null && parsedTarget in 1..totalPage
+        val showOutOfRangeError = pageInput.isNotEmpty() && !canSubmitInput
         val submitTarget: (Int) -> Unit = { target ->
             showJumpPageDialog = false
             onJumpToPage(target.coerceIn(1, totalPage))
@@ -606,6 +612,12 @@ fun ThreadScreen(
                         onValueChange = { input -> pageInput = input.filter(Char::isDigit).take(6) },
                         label = { Text("输入目标页码（1 - $totalPage）") },
                         placeholder = { Text("当前第 $currentPage 页") },
+                        isError = showOutOfRangeError,
+                        supportingText = if (showOutOfRangeError) {
+                            { Text("请输入 1 到 $totalPage 之间的页码") }
+                        } else {
+                            null
+                        },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number,
