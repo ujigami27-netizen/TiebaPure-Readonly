@@ -51,11 +51,33 @@ interface SettingsAccountActions {
 data class SettingsHostState(
     val account: Account? = null,
     val versionName: String = "未知",
+    val readOnlyMode: Boolean = false,
+    val peaceModeLocked: Boolean = true,
+    val peaceStatusSummary: String? = null,
+    val canSignForum: Boolean = false,
 )
+
+sealed interface SettingsUpdateState {
+    data object Idle : SettingsUpdateState
+    data object Checking : SettingsUpdateState
+    data class UpToDate(val latestTag: String) : SettingsUpdateState
+    data class Available(
+        val tagName: String,
+        val title: String,
+        val notes: String,
+        val downloadUrl: String,
+    ) : SettingsUpdateState
+    data class Error(val message: String, val fallbackUrl: String) : SettingsUpdateState
+}
 
 data class SettingsAboutInfo(
     val versionName: String,
-    val projectUrl: String = "https://github.com/infinityf4p/TiebaPure-Android",
+    val appName: String = "贴吧Peace",
+    val projectUrl: String = "https://github.com/ujigami27-netizen/TiebaPure-Readonly",
+    val releasesUrl: String = "https://github.com/ujigami27-netizen/TiebaPure-Readonly/releases",
+    val upstreamName: String = "TiebaPure-Android",
+    val upstreamAuthor: String = "infinityf4p",
+    val upstreamUrl: String = "https://github.com/infinityf4p/TiebaPure-Android",
     val authorUrl: String = "https://github.com/infinityf4p",
     val licenseUrl: String = "https://www.gnu.org/licenses/gpl-3.0.html",
     val protobufLicenseUrl: String = "https://github.com/protocolbuffers/protobuf/blob/main/LICENSE",

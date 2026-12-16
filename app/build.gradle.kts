@@ -4,12 +4,12 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val releaseSigningEnvironment = listOf(
-    "TIEBAPURE_ANDROID_KEYSTORE",
-    "TIEBAPURE_ANDROID_STORE_PASSWORD",
-    "TIEBAPURE_ANDROID_KEY_ALIAS",
-    "TIEBAPURE_ANDROID_KEY_PASSWORD",
-).associateWith(System::getenv)
+val releaseSigningEnvironment = mapOf(
+    "KEYSTORE" to (System.getenv("TIEBAPEACE_KEYSTORE") ?: System.getenv("TIEBAPURE_ANDROID_KEYSTORE")),
+    "STORE_PASSWORD" to (System.getenv("TIEBAPEACE_STORE_PASSWORD") ?: System.getenv("TIEBAPURE_ANDROID_STORE_PASSWORD")),
+    "KEY_ALIAS" to (System.getenv("TIEBAPEACE_KEY_ALIAS") ?: System.getenv("TIEBAPURE_ANDROID_KEY_ALIAS")),
+    "KEY_PASSWORD" to (System.getenv("TIEBAPEACE_KEY_PASSWORD") ?: System.getenv("TIEBAPURE_ANDROID_KEY_PASSWORD")),
+)
 val configuredReleaseSigningValues = releaseSigningEnvironment.values.count { !it.isNullOrEmpty() }
 
 check(configuredReleaseSigningValues == 0 || configuredReleaseSigningValues == releaseSigningEnvironment.size) {
@@ -38,11 +38,11 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "dev.infinityf4p.tiebapure"
+        applicationId = "io.github.ujigami27.tiebapeace"
         minSdk = 23
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.1.1"
+        versionCode = 1010101
+        versionName = "1.1.1-peace.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -55,10 +55,10 @@ android {
     signingConfigs {
         if (releaseSigningConfigured) {
             create("release") {
-                storeFile = file(checkNotNull(releaseSigningEnvironment["TIEBAPURE_ANDROID_KEYSTORE"]))
-                storePassword = checkNotNull(releaseSigningEnvironment["TIEBAPURE_ANDROID_STORE_PASSWORD"])
-                keyAlias = checkNotNull(releaseSigningEnvironment["TIEBAPURE_ANDROID_KEY_ALIAS"])
-                keyPassword = checkNotNull(releaseSigningEnvironment["TIEBAPURE_ANDROID_KEY_PASSWORD"])
+                storeFile = file(checkNotNull(releaseSigningEnvironment["KEYSTORE"]))
+                storePassword = checkNotNull(releaseSigningEnvironment["STORE_PASSWORD"])
+                keyAlias = checkNotNull(releaseSigningEnvironment["KEY_ALIAS"])
+                keyPassword = checkNotNull(releaseSigningEnvironment["KEY_PASSWORD"])
             }
         }
     }
@@ -119,6 +119,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

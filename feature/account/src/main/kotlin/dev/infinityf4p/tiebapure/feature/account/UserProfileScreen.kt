@@ -60,6 +60,9 @@ fun UserProfileRoute(
     onOpenRelationship: (following: Boolean) -> Unit = {},
     onOpenForum: (Forum) -> Unit = {},
     onOpenThread: (ThreadSummary) -> Unit = {},
+    canFollow: Boolean = true,
+    canEditProfile: Boolean = true,
+    canDeleteThread: Boolean = true,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     UserProfileScreen(
@@ -75,6 +78,9 @@ fun UserProfileRoute(
         onOpenRelationship = onOpenRelationship,
         onOpenForum = onOpenForum,
         onOpenThread = onOpenThread,
+        canFollow = canFollow,
+        canEditProfile = canEditProfile,
+        canDeleteThread = canDeleteThread,
     )
 }
 
@@ -92,6 +98,9 @@ fun UserProfileScreen(
     onOpenRelationship: (following: Boolean) -> Unit = {},
     onOpenForum: (Forum) -> Unit = {},
     onOpenThread: (ThreadSummary) -> Unit = {},
+    canFollow: Boolean = true,
+    canEditProfile: Boolean = true,
+    canDeleteThread: Boolean = true,
 ) {
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AccountScreenHeader("用户主页", onBack)
@@ -113,6 +122,9 @@ fun UserProfileScreen(
                 onOpenRelationship,
                 onOpenForum,
                 onOpenThread,
+                canFollow,
+                canEditProfile,
+                canDeleteThread,
             )
             else -> ReaderStatePane(ReaderState.Empty("用户资料不可用"))
         }
@@ -132,6 +144,9 @@ private fun ProfileContent(
     onOpenRelationship: (Boolean) -> Unit,
     onOpenForum: (Forum) -> Unit,
     onOpenThread: (ThreadSummary) -> Unit,
+    canFollow: Boolean,
+    canEditProfile: Boolean,
+    canDeleteThread: Boolean,
 ) {
     val profile = requireNotNull(state.profile)
     var pendingDeleteThreadId by remember { mutableStateOf<Long?>(null) }
@@ -143,6 +158,8 @@ private fun ProfileContent(
                 onToggleFollow,
                 onEditProfile,
                 onOpenRelationship,
+                canFollow,
+                canEditProfile,
             )
         }
         state.actionError?.let {
@@ -186,7 +203,7 @@ private fun ProfileContent(
                         AccountThreadRow(
                             thread = thread,
                             onClick = { onOpenThread(thread) },
-                            trailing = state.deletionTargets[thread.id]?.takeIf { profile.isCurrentUser }?.let {
+                            trailing = state.deletionTargets[thread.id]?.takeIf { canDeleteThread && profile.isCurrentUser }?.let {
                                 {
                                     IconButton(
                                         onClick = { pendingDeleteThreadId = thread.id },
@@ -242,6 +259,8 @@ private fun ProfileHeader(
     onToggleFollow: () -> Unit,
     onEditProfile: (UserProfile) -> Unit,
     onOpenRelationship: (Boolean) -> Unit,
+    canFollow: Boolean,
+    canEditProfile: Boolean,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
@@ -281,11 +300,11 @@ private fun ProfileHeader(
                     )
                 }
             }
-            if (profile.isCurrentUser) {
+            if (profile.isCurrentUser && canEditProfile) {
                 OutlinedButton(onClick = { onEditProfile(profile) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text("编辑资料")
                 }
-            } else {
+            } else if (!profile.isCurrentUser && canFollow) {
                 Button(
                     onClick = onToggleFollow,
                     enabled = !isMutatingFollow,

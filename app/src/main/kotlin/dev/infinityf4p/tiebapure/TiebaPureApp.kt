@@ -59,7 +59,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -138,6 +143,13 @@ import dev.infinityf4p.tiebapure.feature.settings.AboutSettingsScreen
 import dev.infinityf4p.tiebapure.feature.settings.BlocklistSettingsRoute
 import dev.infinityf4p.tiebapure.feature.settings.ReadingSettingsRoute
 import dev.infinityf4p.tiebapure.feature.settings.SettingsAboutInfo
+import dev.infinityf4p.tiebapure.feature.settings.SettingsUpdateState
+import dev.infinityf4p.tiebapure.peace.PeaceConfig
+import dev.infinityf4p.tiebapure.peace.PeaceLinkSanitizer
+import dev.infinityf4p.tiebapure.peace.PeaceModeScreen
+import dev.infinityf4p.tiebapure.peace.PeaceMotion
+import dev.infinityf4p.tiebapure.peace.PeacePolicyState
+import dev.infinityf4p.tiebapure.peace.PeaceUpdateResult
 import dev.infinityf4p.tiebapure.feature.settings.SettingsDestination
 import dev.infinityf4p.tiebapure.feature.settings.SettingsHostState
 import dev.infinityf4p.tiebapure.feature.settings.SettingsRoute
@@ -199,6 +211,7 @@ private object Routes {
     const val Reading = "settings/reading"
     const val Blocklist = "settings/blocklist"
     const val About = "about"
+    const val PeaceMode = "settings/peace-mode"
     const val History = "history"
     const val SavedThreads = "saved-threads"
     const val SavedThread = "saved-thread/{threadId}"
@@ -457,6 +470,7 @@ private fun AppNavigationHost(
 ) {
     val context = LocalContext.current
     val account by container.account.collectAsStateWithLifecycle()
+    val peaceState by container.peacePolicy.state.collectAsStateWithLifecycle()
     val savedThreadEntries by container.savedThreads.entries.collectAsStateWithLifecycle(initialValue = emptyList())
     val accountSessionKey = sessionViewModelKey(account)
     val scope = rememberCoroutineScope()
@@ -524,26 +538,51 @@ private fun AppNavigationHost(
     }
 
     val openComposer: (ContentSubmissionTarget) -> Unit = { target ->
-        val enabled = when (target.kind) {
-            ContentSubmissionKind.NewThread -> settings.postingEnabled
-            else -> settings.replyingEnabled
+        val allowed = when (target.kind) {
+            ContentSubmissionKind.NewThread -> peaceState.canPost
+            else -> peaceState.canReply
         }
         when {
+            !allowed -> message = "平和模式已拦截发言；如需临时发言请在「设置 → 只读防护」中解除。"
             account == null -> message = "请先登录贴吧账号。"
-            !enabled -> message = if (target.kind == ContentSubmissionKind.NewThread) {
-                "请先在设置中开启允许发帖。"
-            } else {
-                "请先在设置中开启允许回帖。"
-            }
             else -> destinationNavController.navigate(composerRoute(target))
         }
     }
 
     Box(modifier.background(MaterialTheme.colorScheme.background)) {
+        val rootRouteSet = remember { RootDestination.entries.mapTo(hashSetOf()) { it.route } }
         NavHost(
             navController = navController,
             startDestination = startDestination,
             modifier = Modifier.fillMaxSize(),
+            enterTransition = {
+                if (initialState.destination.route in rootRouteSet && targetState.destination.route in rootRouteSet) {
+                    PeaceMotion.tabEnter()
+                } else {
+                    PeaceMotion.pushEnter()
+                }
+            },
+            exitTransition = {
+                if (initialState.destination.route in rootRouteSet && targetState.destination.route in rootRouteSet) {
+                    PeaceMotion.tabExit()
+                } else {
+                    PeaceMotion.pushExit()
+                }
+            },
+            popEnterTransition = {
+                if (initialState.destination.route in rootRouteSet && targetState.destination.route in rootRouteSet) {
+                    PeaceMotion.tabEnter()
+                } else {
+                    PeaceMotion.popEnter()
+                }
+            },
+            popExitTransition = {
+                if (initialState.destination.route in rootRouteSet && targetState.destination.route in rootRouteSet) {
+                    PeaceMotion.tabExit()
+                } else {
+                    PeaceMotion.popExit()
+                }
+            },
         ) {
             composable(Routes.DetailEmpty) {
                 ReaderStatePane(ReaderState.Empty("暂无选中内容"), Modifier.fillMaxSize())
@@ -562,7 +601,7 @@ private fun AppNavigationHost(
                         programmaticRefreshRequest = homeRefreshRequest,
                         mediaLoadingPolicy = settings.reading.mediaLoading,
                         callbacks = HomeCallbacks(
-                            canLike = settings.likingEnabled,
+                            canLike = peaceState.canLike,
                             onOpenSearch = { destinationNavController.navigate(Routes.Search) },
                         onOpenThread = {
                             container.featureRepositories.rememberThreadSummary(it)
@@ -583,32 +622,41 @@ private fun AppNavigationHost(
                                     .onFailure { message = readableMessage(it) }
                             }
                         },
-                        onToggleLike = { thread ->
-                            val current = account
-                            val firstPostId = thread.firstPostId
-                            when {
-                                !settings.likingEnabled -> message = "请先在设置中开启允许点赞。"
-                                current == null -> message = "登录后才能点赞。"
-                                firstPostId == null -> message = "暂时无法获取该帖的点赞信息。"
-                                else -> home.beginLikeMutation(thread.id)?.let { currentThread -> scope.launch {
-                                    val targetLiked = !currentThread.isLiked
-                                    runCatching {
-                                        container.mutationRepository.setPostLiked(
-                                            current,
-                                            thread.id,
-                                            firstPostId,
-                                            TiebaLikeObjectType.Thread,
-                                            targetLiked,
-                                        )
-                                    }.onSuccess { home.completeLikeMutation(thread.id, targetLiked) }
-                                        .onFailure {
-                                            val unknown = it.mutationOutcomeUnknownMessageOrNull()
-                                            if (unknown != null) home.markLikeOutcomeUnknown(thread.id, unknown)
-                                            else home.failLikeMutation(thread.id)
-                                            message = unknown ?: readableMessage(it)
+                        onToggleLike = if (peaceState.canLike) {
+                            { thread ->
+                                val current = account
+                                val firstPostId = thread.firstPostId
+                                when {
+                                    current == null -> message = "登录后才能点赞。"
+                                    firstPostId == null -> message = "暂时无法获取该帖的点赞信息。"
+                                    else -> home.beginLikeMutation(thread.id)?.let { currentThread ->
+                                        scope.launch {
+                                            val targetLiked = !currentThread.isLiked
+                                            runCatching {
+                                                container.mutationRepository.setPostLiked(
+                                                    current,
+                                                    thread.id,
+                                                    firstPostId,
+                                                    TiebaLikeObjectType.Thread,
+                                                    targetLiked,
+                                                )
+                                            }.onSuccess { home.completeLikeMutation(thread.id, targetLiked) }
+                                                .onFailure {
+                                                    val unknown = it.mutationOutcomeUnknownMessageOrNull()
+                                                    if (unknown != null) {
+                                                        home.markLikeOutcomeUnknown(thread.id, unknown)
+                                                        message = unknown
+                                                    } else {
+                                                        home.failLikeMutation(thread.id)
+                                                        message = readableMessage(it)
+                                                    }
+                                                }
                                         }
-                                } }
+                                    }
+                                }
                             }
+                        } else {
+                            null
                         },
                         onOpenMedia = openThreadMedia,
                         ),
@@ -718,7 +766,8 @@ private fun AppNavigationHost(
                     mediaLoadingPolicy = settings.reading.mediaLoading,
                     callbacks = ForumThreadsCallbacks(
                         capabilities = ForumThreadsCapabilities(
-                            canCreateThread = settings.postingEnabled,
+                            canCreateThread = peaceState.canPost,
+                            canFollow = peaceState.canFollow,
                         ),
                         onBack = { navController.popBackStack() },
                         onSearch = { navController.navigate("search/forum/${Uri.encode(it.name)}") },
@@ -765,8 +814,9 @@ private fun AppNavigationHost(
                     viewModelSessionKey = accountSessionKey,
                     repository = container.featureRepositories.thread,
                     capabilities = ThreadCapabilities(
-                        canReply = settings.replyingEnabled,
-                        canLike = settings.likingEnabled,
+                        canReply = peaceState.canReply,
+                        canLike = peaceState.canLike,
+                        canCollect = peaceState.canFavorite,
                     ),
                     onCollectionChanged = { collected ->
                         navController.previousBackStackEntry
@@ -785,7 +835,6 @@ private fun AppNavigationHost(
                     },
                     onUserClick = { navController.navigate(userRoute(UserSummary(it, "", "", ""))) },
                     onLinkClick = { openPublicLink(context, it) },
-                    onShare = { sharePublicLink(context, it) },
                     onSave = { page, loadedPosts ->
                         if (!isSavingThread) {
                             pendingSaveSource = SavedThreadSaveSource(page, loadedPosts)
@@ -862,6 +911,9 @@ private fun AppNavigationHost(
                             container.featureRepositories.rememberThreadSummary(it)
                             navController.navigate(threadRoute(it.id))
                         },
+                        canFollow = peaceState.canFollow,
+                        canEditProfile = peaceState.canEditProfile,
+                        canDeleteThread = peaceState.canDeleteThread,
                     )
                 }
             }
@@ -940,6 +992,7 @@ private fun AppNavigationHost(
                     onBack = { navController.popBackStack() },
                     onLogin = { navController.navigate(Routes.Login) },
                     onOpenFavorite = { navController.navigate(threadRoute(it.threadId, it.markedPostId)) },
+                    canMutate = peaceState.canFavorite,
                 )
             }
 
@@ -975,30 +1028,33 @@ private fun AppNavigationHost(
                     onForumClick = { navController.navigate(forumRoute(it)) },
                     onUserClick = { navController.navigate(userRoute(UserSummary(it, "", "", ""))) },
                     onLinkClick = { openPublicLink(context, it) },
-                    onShare = { sharePublicLink(context, "https://tieba.baidu.com/p/$threadId") },
                     onDownloadImage = requestImageDownload,
                     onSaveImage = saveImageAction,
                 )
             }
 
             composable(Routes.EditProfile) {
-                val pending = container.profilePendingEdit
-                val ownsPendingProfile = account?.uid?.toLongOrNull() == pending?.user?.id
-                if (pending == null || !ownsPendingProfile) {
-                    MissingStatePage("需要重新进入个人主页后再编辑资料", navController::popBackStack)
+                if (!peaceState.canEditProfile) {
+                    MissingStatePage("平和模式生效中，已拦截资料编辑功能。", navController::popBackStack)
                 } else {
-                    val edit: EditProfileViewModel = viewModel(
-                        key = "edit-profile-${pending.user.id}-$accountSessionKey",
-                        factory = factory { EditProfileViewModel(pending, container.accountFeatures.profileEdit) },
-                    )
-                    EditProfileRoute(
-                        viewModel = edit,
-                        onBack = { navController.popBackStack() },
-                        onSaved = {
-                            container.stageProfileEdit(null)
-                            navController.popBackStack()
-                        },
-                    )
+                    val pending = container.profilePendingEdit
+                    val ownsPendingProfile = account?.uid?.toLongOrNull() == pending?.user?.id
+                    if (pending == null || !ownsPendingProfile) {
+                        MissingStatePage("需要重新进入个人主页后再编辑资料", navController::popBackStack)
+                    } else {
+                        val edit: EditProfileViewModel = viewModel(
+                            key = "edit-profile-${pending.user.id}-$accountSessionKey",
+                            factory = factory { EditProfileViewModel(pending, container.accountFeatures.profileEdit) },
+                        )
+                        EditProfileRoute(
+                            viewModel = edit,
+                            onBack = { navController.popBackStack() },
+                            onSaved = {
+                                container.stageProfileEdit(null)
+                                navController.popBackStack()
+                            },
+                        )
+                    }
                 }
             }
 
@@ -1006,7 +1062,14 @@ private fun AppNavigationHost(
                 BackPage("设置", navController::popBackStack) {
                     SettingsRoute(
                         viewModel = settingsViewModel,
-                        host = SettingsHostState(account, versionName),
+                        host = SettingsHostState(
+                            account = account,
+                            versionName = versionName,
+                            readOnlyMode = PeaceConfig.STRICT_READ_ONLY,
+                            peaceModeLocked = peaceState.peaceModeEnabled,
+                            peaceStatusSummary = peaceStatusSummary(peaceState),
+                            canSignForum = peaceState.canSignForum,
+                        ),
                         onOpen = { destination ->
                             navController.navigate(
                                 when (destination) {
@@ -1014,10 +1077,16 @@ private fun AppNavigationHost(
                                     SettingsDestination.SavedThreads -> Routes.SavedThreads
                                     SettingsDestination.Blocklist -> Routes.Blocklist
                                     SettingsDestination.About -> Routes.About
+                                    SettingsDestination.PeaceMode -> Routes.PeaceMode
                                 },
                             )
                         },
                     )
+                }
+            }
+            composable(Routes.PeaceMode) {
+                BackPage("平和模式", navController::popBackStack) {
+                    PeaceModeScreen(controller = container.peacePolicy)
                 }
             }
             composable(Routes.Reading) {
@@ -1027,9 +1096,58 @@ private fun AppNavigationHost(
                 BackPage("屏蔽设置", navController::popBackStack) { BlocklistSettingsRoute(settingsViewModel) }
             }
             composable(Routes.About) {
-                BackPage("关于", navController::popBackStack) {
+                var updateState by remember { mutableStateOf<SettingsUpdateState>(SettingsUpdateState.Idle) }
+                BackPage("关于 ${PeaceConfig.APP_NAME}", navController::popBackStack) {
                     AboutSettingsScreen(
-                        info = SettingsAboutInfo(versionName),
+                        info = SettingsAboutInfo(
+                            versionName = versionName,
+                            appName = PeaceConfig.APP_NAME,
+                            projectUrl = PeaceConfig.PROJECT_URL,
+                            releasesUrl = PeaceConfig.RELEASES_URL,
+                            upstreamName = PeaceConfig.UPSTREAM_NAME,
+                            upstreamAuthor = PeaceConfig.UPSTREAM_AUTHOR,
+                            upstreamUrl = PeaceConfig.UPSTREAM_URL,
+                            authorUrl = PeaceConfig.UPSTREAM_AUTHOR_URL,
+                            licenseUrl = PeaceConfig.LICENSE_URL,
+                            protobufLicenseUrl = PeaceConfig.PROTOBUF_LICENSE_URL,
+                        ),
+                        updateState = updateState,
+                        onCheckUpdate = {
+                            if (updateState !is SettingsUpdateState.Checking) {
+                                updateState = SettingsUpdateState.Checking
+                                scope.launch {
+                                    updateState = when (val result = container.peaceUpdateChecker.checkForUpdate(versionName)) {
+                                        is PeaceUpdateResult.UpToDate -> SettingsUpdateState.UpToDate(result.latestTag)
+                                        is PeaceUpdateResult.UpdateAvailable -> SettingsUpdateState.Available(
+                                            tagName = result.release.tagName,
+                                            title = result.release.title,
+                                            notes = result.release.notes,
+                                            downloadUrl = result.release.apkDownloadUrl ?: result.release.htmlUrl,
+                                        )
+                                        is PeaceUpdateResult.Unavailable -> SettingsUpdateState.Error(
+                                            message = result.message,
+                                            fallbackUrl = result.releasesUrl,
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        brandIcon = {
+                            Box(
+                                modifier = Modifier
+                                    .width(52.dp)
+                                    .height(52.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(colorResource(R.color.ic_launcher_background)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(
+                                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                                    contentDescription = PeaceConfig.APP_NAME,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        },
                         onOpenUrl = { openPublicLink(context, it) },
                     )
                 }
@@ -1038,7 +1156,13 @@ private fun AppNavigationHost(
             composable(Routes.Composer) { entry ->
                 val target = composerTargetFrom(entry)
                 val current = account
+                val allowed = when (target?.kind) {
+                    ContentSubmissionKind.NewThread -> peaceState.canPost
+                    null -> false
+                    else -> peaceState.canReply
+                }
                 when {
+                    !allowed -> MissingStatePage("平和模式生效中，已拦截发帖与回复功能。", navController::popBackStack)
                     target == null -> MissingStatePage("发布目标无效，请返回后重试", navController::popBackStack)
                     current == null -> MissingStatePage("请先登录贴吧账号", navController::popBackStack)
                     else -> {
@@ -1055,11 +1179,7 @@ private fun AppNavigationHost(
                             viewModel = composer,
                             submissionCapability = ComposerSubmissionCapability.fromSettings(
                                 kind = target.kind,
-                                enabled = contentSubmissionEnabled(
-                                    target.kind,
-                                    settings.postingEnabled,
-                                    settings.replyingEnabled,
-                                ),
+                                enabled = allowed,
                             ),
                             onCancel = { navController.popBackStack() },
                             onAcknowledgeRisk = {
@@ -1319,23 +1439,28 @@ private fun appVersionName(context: Context): String = runCatching {
 private fun readableMessage(error: Throwable): String =
     error.message?.takeIf(String::isNotBlank) ?: "操作失败，请稍后重试。"
 
+private fun peaceStatusSummary(state: PeacePolicyState): String = if (state.peaceModeEnabled) {
+    val enabledCuration = buildList {
+        if (state.allowFollows) add("关注")
+        if (state.allowLikesAndFavorites) add("点赞/收藏")
+        if (state.allowForumSign) add("签到")
+    }
+    if (enabledCuration.isEmpty()) {
+        "发帖、回帖/楼中楼、点赞、关注、云端收藏、签到、资料修改与对外分享已在界面与网络层双重锁定。"
+    } else {
+        "发帖、回帖/楼中楼、资料修改、删帖与对外分享已锁定；个人整理已放行：${enabledCuration.joinToString("、")}。"
+    }
+} else {
+    "当前处于临时放行状态（对外分享仍永久禁用），重启应用或定时到期后将自动恢复平和模式。"
+}
+
 private fun openPublicLink(context: Context, rawUrl: String) {
-    val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return
+    val sanitized = PeaceLinkSanitizer.sanitize(rawUrl)
+    val uri = runCatching { Uri.parse(sanitized) }.getOrNull() ?: return
     if (uri.scheme != "https") return
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
 }
 
-private fun sharePublicLink(context: Context, rawUrl: String) {
-    val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return
-    if (uri.scheme != "https" || uri.host != "tieba.baidu.com") return
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, uri.toString())
-    }
-    runCatching {
-        context.startActivity(Intent.createChooser(sendIntent, "分享帖子"))
-    }
-}
 
 private suspend fun saveImageToMediaStore(
     context: Context,
@@ -1356,10 +1481,10 @@ private suspend fun saveImageToMediaStore(
             else -> "jpg"
         }
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "TiebaPure-${System.currentTimeMillis()}.$extension")
+            put(MediaStore.Images.Media.DISPLAY_NAME, "${PeaceConfig.IMAGE_FILE_PREFIX}${System.currentTimeMillis()}.$extension")
             put(MediaStore.Images.Media.MIME_TYPE, downloaded.mimeType)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/TiebaPure")
+                put(MediaStore.Images.Media.RELATIVE_PATH, PeaceConfig.IMAGE_DIRECTORY)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
         }

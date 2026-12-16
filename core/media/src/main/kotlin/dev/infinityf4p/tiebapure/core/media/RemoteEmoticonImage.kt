@@ -106,7 +106,7 @@ private class TiebaEmoticonFileLoader private constructor(context: Context) {
     private val cacheDirectory = File(context.cacheDir, "tieba-emoticons")
     private val downloader = SecureMediaDownloader(
         directory = cacheDirectory,
-        suppliedClient = OkHttpClient(),
+        suppliedClient = SharedMediaHttpClient.instance,
         maximumBytes = MAXIMUM_ARTWORK_BYTES,
         kind = RemoteMediaKind.Emoticon,
     )

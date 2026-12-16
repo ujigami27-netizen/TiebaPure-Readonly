@@ -1,6 +1,7 @@
 package dev.infinityf4p.tiebapure.core.designsystem
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -12,86 +13,89 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/**
+ * Static Material 3 theme harmonized with the new Baidu Tieba indigo-blue emblem.
+ * Dynamic Material You / Monet color schemes are intentionally disabled for visual consistency.
+ */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF007AFF),
+    primary = Color(0xFF2B5AED),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD8E9FF),
-    onPrimaryContainer = Color(0xFF001C38),
-    inversePrimary = Color(0xFF0A84FF),
-    secondary = Color(0xFF536577),
+    primaryContainer = Color(0xFFDCE5FF),
+    onPrimaryContainer = Color(0xFF0A1D5C),
+    inversePrimary = Color(0xFF739BFF),
+    secondary = Color(0xFF4F5D78),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD7E4F7),
-    onSecondaryContainer = Color(0xFF101C29),
-    tertiary = Color(0xFF248A3D),
+    secondaryContainer = Color(0xFFE3E9F5),
+    onSecondaryContainer = Color(0xFF141E30),
+    tertiary = Color(0xFF1F8A5B),
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFD9F7E0),
-    onTertiaryContainer = Color(0xFF0A3215),
-    background = Color(0xFFF2F2F7),
-    onBackground = Color(0xFF1C1C1E),
+    tertiaryContainer = Color(0xFFD6F5E6),
+    onTertiaryContainer = Color(0xFF07331F),
+    background = Color(0xFFF4F6FA),
+    onBackground = Color(0xFF181B24),
     surface = Color.White,
-    onSurface = Color(0xFF1C1C1E),
-    surfaceTint = Color(0xFF007AFF),
-    surfaceVariant = Color(0xFFF2F2F7),
-    onSurfaceVariant = Color(0xFF636366),
-    inverseSurface = Color(0xFF2C2C2E),
-    inverseOnSurface = Color(0xFFF2F2F7),
-    surfaceDim = Color(0xFFD9D9DE),
+    onSurface = Color(0xFF181B24),
+    surfaceTint = Color(0xFF2B5AED),
+    surfaceVariant = Color(0xFFECEFF6),
+    onSurfaceVariant = Color(0xFF5E6472),
+    inverseSurface = Color(0xFF252936),
+    inverseOnSurface = Color(0xFFF4F6FA),
+    surfaceDim = Color(0xFFDDE1EC),
     surfaceBright = Color.White,
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF8F8FA),
-    surfaceContainer = Color(0xFFF2F2F7),
-    surfaceContainerHigh = Color(0xFFECECF1),
-    surfaceContainerHighest = Color(0xFFE5E5EA),
-    outline = Color(0xFFC6C6C8),
-    outlineVariant = Color(0xFFE5E5EA),
-    error = Color(0xFFD70015),
+    surfaceContainerLow = Color(0xFFF8F9FC),
+    surfaceContainer = Color(0xFFF1F3F8),
+    surfaceContainerHigh = Color(0xFFE9ECF4),
+    surfaceContainerHighest = Color(0xFFE2E6F0),
+    outline = Color(0xFFC2C8D6),
+    outlineVariant = Color(0xFFE4E7EF),
+    error = Color(0xFFD32F3F),
     onError = Color.White,
-    errorContainer = Color(0xFFFFE5E5),
-    onErrorContainer = Color(0xFF680008),
+    errorContainer = Color(0xFFFFE5E8),
+    onErrorContainer = Color(0xFF640A15),
     scrim = Color.Black,
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF0A84FF),
-    onPrimary = Color.Black,
-    primaryContainer = Color(0xFF003B70),
-    onPrimaryContainer = Color(0xFFD8E9FF),
-    inversePrimary = Color(0xFF007AFF),
-    secondary = Color(0xFFB8C8DA),
-    onSecondary = Color(0xFF233240),
-    secondaryContainer = Color(0xFF394857),
-    onSecondaryContainer = Color(0xFFD7E4F7),
-    tertiary = Color(0xFF30D158),
-    onTertiary = Color.Black,
-    tertiaryContainer = Color(0xFF164823),
-    onTertiaryContainer = Color(0xFFD9F7E0),
-    background = Color.Black,
-    onBackground = Color(0xFFF2F2F7),
-    surface = Color(0xFF1C1C1E),
-    onSurface = Color(0xFFF2F2F7),
-    surfaceTint = Color(0xFF0A84FF),
-    surfaceVariant = Color(0xFF2C2C2E),
-    onSurfaceVariant = Color(0xFFAEAEB2),
-    inverseSurface = Color(0xFFE5E5EA),
-    inverseOnSurface = Color(0xFF1C1C1E),
-    surfaceDim = Color.Black,
-    surfaceBright = Color(0xFF2C2C2E),
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF161618),
-    surfaceContainer = Color(0xFF1C1C1E),
-    surfaceContainerHigh = Color(0xFF242426),
-    surfaceContainerHighest = Color(0xFF2C2C2E),
-    outline = Color(0xFF48484A),
-    outlineVariant = Color(0xFF38383A),
-    error = Color(0xFFFF453A),
-    onError = Color.Black,
-    errorContainer = Color(0xFF680008),
-    onErrorContainer = Color(0xFFFFDAD6),
+    primary = Color(0xFF739BFF),
+    onPrimary = Color(0xFF0B1C4A),
+    primaryContainer = Color(0xFF1E3266),
+    onPrimaryContainer = Color(0xFFDCE5FF),
+    inversePrimary = Color(0xFF2B5AED),
+    secondary = Color(0xFFB3C0D9),
+    onSecondary = Color(0xFF1F2A3E),
+    secondaryContainer = Color(0xFF2E384D),
+    onSecondaryContainer = Color(0xFFE3E9F5),
+    tertiary = Color(0xFF4CD997),
+    onTertiary = Color(0xFF06301D),
+    tertiaryContainer = Color(0xFF134730),
+    onTertiaryContainer = Color(0xFFD6F5E6),
+    background = Color(0xFF101218),
+    onBackground = Color(0xFFEEF1F7),
+    surface = Color(0xFF181B24),
+    onSurface = Color(0xFFEEF1F7),
+    surfaceTint = Color(0xFF739BFF),
+    surfaceVariant = Color(0xFF232735),
+    onSurfaceVariant = Color(0xFF9DA4B4),
+    inverseSurface = Color(0xFFE5E8F0),
+    inverseOnSurface = Color(0xFF181B24),
+    surfaceDim = Color(0xFF0C0E13),
+    surfaceBright = Color(0xFF262B38),
+    surfaceContainerLowest = Color(0xFF0E1016),
+    surfaceContainerLow = Color(0xFF141720),
+    surfaceContainer = Color(0xFF181B24),
+    surfaceContainerHigh = Color(0xFF1F232F),
+    surfaceContainerHighest = Color(0xFF272C3A),
+    outline = Color(0xFF454C5E),
+    outlineVariant = Color(0xFF2A2F3D),
+    error = Color(0xFFFF6B78),
+    onError = Color(0xFF4D0610),
+    errorContainer = Color(0xFF6B101C),
+    onErrorContainer = Color(0xFFFFDADE),
     scrim = Color.Black,
 )
 
@@ -104,14 +108,14 @@ private val TiebaPureTypography = Typography(
     ),
     headlineSmall = TextStyle(
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
-        lineHeight = 34.sp,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
         letterSpacing = 0.sp,
     ),
     titleLarge = TextStyle(
         fontWeight = FontWeight.SemiBold,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
         letterSpacing = 0.sp,
     ),
     titleMedium = TextStyle(
@@ -128,7 +132,7 @@ private val TiebaPureTypography = Typography(
     ),
     bodyLarge = TextStyle(
         fontWeight = FontWeight.Normal,
-        fontSize = 17.sp,
+        fontSize = 16.5.sp,
         lineHeight = 24.sp,
         letterSpacing = 0.sp,
     ),
@@ -166,10 +170,10 @@ private val TiebaPureTypography = Typography(
 
 private val TiebaPureShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(8.dp),
-    extraLarge = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp),
 )
 
 @Immutable
@@ -179,9 +183,9 @@ data class TiebaPureDimensions(
     val spacingSm: Dp = 12.dp,
     val spacingMd: Dp = 16.dp,
     val spacingLg: Dp = 24.dp,
-    val chipRadius: Dp = 6.dp,
-    val mediaRadius: Dp = 8.dp,
-    val cardRadius: Dp = 8.dp,
+    val chipRadius: Dp = 8.dp,
+    val mediaRadius: Dp = 10.dp,
+    val cardRadius: Dp = 12.dp,
     val avatarSmall: Dp = 32.dp,
     val avatarMedium: Dp = 40.dp,
     val avatarLarge: Dp = 48.dp,
@@ -197,6 +201,15 @@ val LocalTiebaPureDimensions = staticCompositionLocalOf { TiebaPureDimensions() 
 
 object TiebaPureColors {
     val VideoAccent = Color(0xFFF59E0B)
+    val BrandCyan = Color(0xFF1FB6FF)
+    val BrandPink = Color(0xFFFF5478)
+    val BrandIndigo = Color(0xFF352F9E)
+}
+
+object PeaceMotionTokens {
+    const val NAVIGATION_ENTER_MS = 220
+    const val NAVIGATION_EXIT_MS = 180
+    const val TAB_CROSSFADE_MS = 160
 }
 
 @Composable

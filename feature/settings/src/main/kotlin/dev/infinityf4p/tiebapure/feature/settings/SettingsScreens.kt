@@ -33,6 +33,8 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SettingsBrightness
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.ThumbUpOffAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -75,7 +77,7 @@ import dev.infinityf4p.tiebapure.core.model.ReadingPreferences
 import dev.infinityf4p.tiebapure.core.model.ThreadReplySort
 import java.net.URI
 
-enum class SettingsDestination { Reading, SavedThreads, Blocklist, About }
+enum class SettingsDestination { Reading, SavedThreads, Blocklist, About, PeaceMode }
 
 @Immutable
 data class SettingsUiState(
@@ -85,6 +87,10 @@ data class SettingsUiState(
     val signStatus: String? = null,
     val operationError: String? = null,
     val isLoggingOut: Boolean = false,
+    val readOnlyMode: Boolean = false,
+    val peaceModeLocked: Boolean = true,
+    val peaceStatusSummary: String? = null,
+    val canSignForum: Boolean = false,
 )
 
 @Composable
@@ -103,6 +109,10 @@ fun SettingsRoute(
             signStatus = featureState.signStatus,
             operationError = featureState.errorMessage,
             isLoggingOut = featureState.isLoggingOut,
+            readOnlyMode = host.readOnlyMode,
+            peaceModeLocked = host.peaceModeLocked,
+            peaceStatusSummary = host.peaceStatusSummary,
+            canSignForum = host.canSignForum,
         ),
         modifier = modifier,
         onAppearanceChange = viewModel::setAppearance,
@@ -193,13 +203,73 @@ fun SettingsScreen(
             SettingsFooter("选择后会立即应用；跟随系统会随设备的外观设置自动切换。")
         }
 
-        item { ReaderSectionHeader("内容") }
+        if (state.readOnlyMode) {
+            item {
+                var hiddenTapCount by remember { mutableStateOf(0) }
+                val trailingHint = when {
+                    !state.peaceModeLocked -> "临时放行 · 点击管理"
+                    hiddenTapCount in 2..4 -> "再点 ${5 - hiddenTapCount} 次进入管理"
+                    else -> "平和模式"
+                }
+                Column {
+                    ReaderSectionHeader("只读防护", trailing = trailingHint)
+                    SettingsSectionSurface {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (!state.peaceModeLocked) {
+                                        hiddenTapCount = 0
+                                        onOpen(SettingsDestination.PeaceMode)
+                                    } else {
+                                        hiddenTapCount += 1
+                                        if (hiddenTapCount >= 5) {
+                                            hiddenTapCount = 0
+                                            onOpen(SettingsDestination.PeaceMode)
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Outlined.Lock,
+                                contentDescription = null,
+                                tint = if (state.peaceModeLocked) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    if (state.peaceModeLocked) "平和模式生效中" else "平和模式已临时解除",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    state.peaceStatusSummary
+                                        ?: "发帖、回帖/楼中楼、资料修改、删帖与对外分享已在界面与网络层双重锁定，仅保留纯净阅读与本机离线保存。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item { ReaderSectionHeader("阅读与过滤") }
         item {
             SettingsSectionSurface {
                 Column {
-                    SettingsSwitchRow("允许发帖", Icons.Outlined.EditNote, state.settings.postingEnabled, onPostingEnabledChange)
-                    SettingsSwitchRow("允许回帖", Icons.AutoMirrored.Outlined.Reply, state.settings.replyingEnabled, onReplyingEnabledChange)
-                    SettingsSwitchRow("允许点赞", Icons.Outlined.ThumbUpOffAlt, state.settings.likingEnabled, onLikingEnabledChange)
+                    if (!state.readOnlyMode) {
+                        SettingsSwitchRow("允许发帖", Icons.Outlined.EditNote, state.settings.postingEnabled, onPostingEnabledChange)
+                        SettingsSwitchRow("允许回帖", Icons.AutoMirrored.Outlined.Reply, state.settings.replyingEnabled, onReplyingEnabledChange)
+                        SettingsSwitchRow("允许点赞", Icons.Outlined.ThumbUpOffAlt, state.settings.likingEnabled, onLikingEnabledChange)
+                    }
                     ReaderNavigationRow("阅读设置", icon = Icons.Outlined.FormatSize) { onOpen(SettingsDestination.Reading) }
                     ReaderNavigationRow("本地保存的帖子", icon = Icons.Outlined.DownloadDone) {
                         onOpen(SettingsDestination.SavedThreads)
@@ -208,27 +278,35 @@ fun SettingsScreen(
                 }
             }
             SettingsFooter(
-                "发帖和回帖使用非官方实验接口。开启并使用后，可能触发贴吧风控，造成内容被隐藏或删除、账号功能受限；极端情况下账号可能被冻结。请确认能够承担风险后再使用。关闭点赞后仍会显示点赞数量；设置和屏蔽规则仅保存在本机。",
+                if (state.readOnlyMode) {
+                    "阅读偏好、本地离线帖子与屏蔽规则（支持 /正则/）仅保存在本机。"
+                } else {
+                    "发帖和回帖使用非官方实验接口。开启并使用后，可能触发贴吧风控，造成内容被隐藏或删除、账号功能受限；极端情况下账号可能被冻结。请确认能够承担风险后再使用。关闭点赞后仍会显示点赞数量；设置和屏蔽规则仅保存在本机。"
+                },
             )
         }
 
         state.account?.let { account ->
-            item { ReaderSectionHeader("签到") }
-            item {
-                SettingsSectionSurface {
-                    Column {
-                        SettingsSwitchRow("自动签到", Icons.Outlined.CheckCircleOutline, state.settings.automaticSignEnabled, onAutoSignEnabledChange)
-                        ReaderNavigationRow(
-                            title = if (state.isSigning) "正在签到" else "立即签到",
-                            icon = if (state.isSigning) Icons.Outlined.Refresh else Icons.Outlined.AutoAwesome,
-                            enabled = !state.isSigning,
-                            onClick = onSignNow,
-                        )
+            if (!state.readOnlyMode || state.canSignForum) {
+                item { ReaderSectionHeader("签到") }
+                item {
+                    SettingsSectionSurface {
+                        Column {
+                            if (!state.readOnlyMode) {
+                                SettingsSwitchRow("自动签到", Icons.Outlined.CheckCircleOutline, state.settings.automaticSignEnabled, onAutoSignEnabledChange)
+                            }
+                            ReaderNavigationRow(
+                                title = if (state.isSigning) "正在签到" else "立即签到",
+                                icon = if (state.isSigning) Icons.Outlined.Refresh else Icons.Outlined.AutoAwesome,
+                                enabled = !state.isSigning,
+                                onClick = onSignNow,
+                            )
+                        }
                     }
+                    SettingsFooter(
+                        state.signStatus ?: "签到会按关注列表逐个请求，需要几秒到几十秒。",
+                    )
                 }
-                SettingsFooter(
-                    state.signStatus ?: "签到会按关注列表逐个请求，需要几秒到几十秒；同一天只会自动执行一次。",
-                )
             }
             item { ReaderSectionHeader("账号") }
             item {
@@ -670,37 +748,84 @@ private fun BlocklistEntryRow(entry: BlocklistEntry, onRemove: (BlocklistEntry) 
 fun AboutSettingsScreen(
     info: SettingsAboutInfo,
     modifier: Modifier = Modifier,
+    updateState: SettingsUpdateState = SettingsUpdateState.Idle,
+    onCheckUpdate: (() -> Unit)? = null,
+    brandIcon: (@Composable () -> Unit)? = null,
     onOpenUrl: (String) -> Unit,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        item { ReaderSectionHeader("TiebaPure") }
+        item { ReaderSectionHeader(info.appName) }
         item {
             Column(
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("TiebaPure", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("版本 ${info.versionName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("以浏览为主的非官方百度贴吧客户端；登录后支持关注、点赞，以及实验性的发帖与回复。与百度公司及贴吧官方无隶属、授权或认可关系。")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    brandIcon?.invoke()
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(info.appName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "版本 ${info.versionName} · 独立只读分支",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Text(
+                    "专注纯净阅读的独立百度贴吧只读客户端，全链路禁用发帖、回帖、点赞、关注、签到与对外分享。与百度公司及贴吧官方无隶属、授权或认可关系。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
-        item { ReaderSectionHeader("项目") }
+        item { ReaderSectionHeader("更新与项目") }
         item {
             SettingsSectionSurface {
                 Column {
-                    ReaderNavigationRow("查看源代码", icon = Icons.Outlined.Link) { onOpenUrl(info.projectUrl) }
-                    ReaderNavigationRow("项目作者", subtitle = "infinityf4p") { onOpenUrl(info.authorUrl) }
+                    if (onCheckUpdate != null) {
+                        val updateSubtitle = when (updateState) {
+                            SettingsUpdateState.Idle -> "从独立项目 GitHub Releases 检查最新版本"
+                            SettingsUpdateState.Checking -> "正在检查最新版本…"
+                            is SettingsUpdateState.UpToDate -> "已是最新版本（${updateState.latestTag}）"
+                            is SettingsUpdateState.Available -> "发现新版本 ${updateState.tagName}，点击前往下载"
+                            is SettingsUpdateState.Error -> updateState.message
+                        }
+                        ReaderNavigationRow(
+                            title = if (updateState is SettingsUpdateState.Available) "下载新版本" else "检查更新",
+                            subtitle = updateSubtitle,
+                            icon = if (updateState is SettingsUpdateState.Checking) Icons.Outlined.Refresh else Icons.Outlined.SystemUpdate,
+                            enabled = updateState !is SettingsUpdateState.Checking,
+                            onClick = {
+                                when (updateState) {
+                                    is SettingsUpdateState.Available -> onOpenUrl(updateState.downloadUrl)
+                                    is SettingsUpdateState.Error -> onOpenUrl(updateState.fallbackUrl)
+                                    else -> onCheckUpdate()
+                                }
+                            },
+                        )
+                    }
+                    ReaderNavigationRow("独立项目仓库", subtitle = "TiebaPure-Readonly", icon = Icons.Outlined.Link) {
+                        onOpenUrl(info.projectUrl)
+                    }
+                    ReaderNavigationRow("版本发布页", subtitle = "GitHub Releases", icon = Icons.Outlined.SystemUpdate) {
+                        onOpenUrl(info.releasesUrl)
+                    }
                 }
             }
         }
-        item { ReaderSectionHeader("开源许可") }
+        item { ReaderSectionHeader("上游致谢与开源许可") }
         item {
             SettingsSectionSurface {
                 Column {
-                    ReaderNavigationRow("TiebaPure", trailing = "GPL-3.0-only") { onOpenUrl(info.licenseUrl) }
+                    ReaderNavigationRow("上游项目 ${info.upstreamName}", subtitle = info.upstreamAuthor, trailing = "GPL-3.0-only") {
+                        onOpenUrl(info.upstreamUrl)
+                    }
+                    ReaderNavigationRow("贴吧Peace 开源许可", trailing = "GPL-3.0-only") { onOpenUrl(info.licenseUrl) }
                     ReaderNavigationRow("Protocol Buffers", trailing = "BSD-3-Clause") { onOpenUrl(info.protobufLicenseUrl) }
                 }
             }
@@ -708,7 +833,7 @@ fun AboutSettingsScreen(
         item { ReaderSectionHeader("本机数据") }
         item {
             Text(
-                "阅读偏好、功能开关、屏蔽规则和草稿保存在本机。卸载应用或清除应用数据后，这些内容会被删除。",
+                "阅读偏好、屏蔽规则、浏览历史（最多 2000 条）与离线保存帖子均保存在本机。卸载应用或清除应用数据后，这些内容会被删除。",
                 modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -791,7 +916,7 @@ private fun blocklistEmptyText(value: BlocklistEntryKind): String = when (value)
 }
 
 internal fun blocklistFooter(value: BlocklistEntryKind): String = when (value) {
-    BlocklistEntryKind.Keyword -> "标题或内容包含关键词的帖子和楼层会被隐藏，不区分大小写。"
+    BlocklistEntryKind.Keyword -> "标题或内容包含关键词的帖子和楼层会被隐藏，不区分大小写；支持 /正则/ 语法（例如 /广告|代练/）。"
     BlocklistEntryKind.User -> "可直接输入用户名；在用户主页中屏蔽可精确匹配账号。"
     BlocklistEntryKind.Forum -> "填写吧名，无需带“吧”字后缀。"
 }

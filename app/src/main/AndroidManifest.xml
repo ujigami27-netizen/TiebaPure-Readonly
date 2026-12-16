@@ -45,7 +45,7 @@
 
                 <data
                     android:host="thread"
-                    android:scheme="tiebapure" />
+                    android:scheme="tiebapeace" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -55,7 +55,7 @@
 
                 <data
                     android:host="forum"
-                    android:scheme="tiebapure" />
+                    android:scheme="tiebapeace" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -65,14 +65,7 @@
 
                 <data
                     android:host="search"
-                    android:scheme="tiebapure" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-
-                <data android:mimeType="text/plain" />
+                    android:scheme="tiebapeace" />
             </intent-filter>
         </activity>
     </application>

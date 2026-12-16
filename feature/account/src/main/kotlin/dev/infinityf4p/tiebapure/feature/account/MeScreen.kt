@@ -193,7 +193,7 @@ fun MeScreen(
             AccountSectionSurface {
                 Column {
                     ReaderNavigationRow("设置", icon = Icons.Outlined.Settings) { onOpen(AccountDestination.Settings) }
-                    ReaderNavigationRow("关于 TiebaPure", icon = Icons.Outlined.Info) { onOpen(AccountDestination.About) }
+                    ReaderNavigationRow("关于 贴吧Peace", icon = Icons.Outlined.Info) { onOpen(AccountDestination.About) }
                 }
             }
         }

@@ -30,8 +30,9 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
-import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,6 +62,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -116,7 +119,6 @@ fun ThreadRoute(
     onReply: (ThreadReplyTarget) -> Unit,
     onUserClick: (Long) -> Unit,
     onLinkClick: (String) -> Unit,
-    onShare: (String) -> Unit,
     onSave: ((ThreadPage, List<Post>) -> Unit)? = null,
     isSaving: Boolean = false,
     isSaved: Boolean = false,
@@ -171,7 +173,7 @@ fun ThreadRoute(
             onReply = onReply,
             onUserClick = onUserClick,
             onLinkClick = onLinkClick,
-            onShare = { onShare(buildThreadShareUrl(threadId)) },
+            onJumpToPage = viewModel::jumpToPage,
             onSave = state.page?.let { page ->
                 onSave?.let { save -> { save(page, state.posts) } }
             },
@@ -211,7 +213,7 @@ fun ThreadScreen(
     onReply: (ThreadReplyTarget) -> Unit,
     onUserClick: (Long) -> Unit,
     onLinkClick: (String) -> Unit,
-    onShare: () -> Unit,
+    onJumpToPage: ((Int) -> Unit)? = null,
     onSave: (() -> Unit)? = null,
     isSaving: Boolean = false,
     isSaved: Boolean = false,
@@ -232,6 +234,7 @@ fun ThreadScreen(
 ) {
     var gallery by remember { mutableStateOf<GallerySelection?>(null) }
     var video by remember { mutableStateOf<VideoContent?>(null) }
+    var showPageJump by remember { mutableStateOf(false) }
     val actionVisibility = capabilities.actionVisibility(hasPage = state.page != null)
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -346,11 +349,16 @@ fun ThreadScreen(
                             }
                         }
                     }
-                    IconButton(
-                        onClick = onShare,
-                        modifier = Modifier.testTag("thread-share-action"),
-                    ) {
-                        Icon(Icons.Outlined.Share, contentDescription = "分享帖子")
+                    if (onJumpToPage != null && page != null && page.totalPage > 1) {
+                        TextButton(
+                            onClick = { showPageJump = true },
+                            modifier = Modifier.testTag("thread-page-jump-action"),
+                        ) {
+                            Text(
+                                "${page.currentPage}/${page.totalPage}页",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
                     if (capabilities.canRefresh) {
                         IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
@@ -522,6 +530,22 @@ fun ThreadScreen(
         }
     }
 
+    if (showPageJump) {
+        val currentPage = state.page
+        if (currentPage != null && onJumpToPage != null) {
+            ThreadPageJumpDialog(
+                currentPage = currentPage.currentPage,
+                totalPages = currentPage.totalPage.coerceAtLeast(1),
+                onDismiss = { showPageJump = false },
+                onConfirm = { target ->
+                    showPageJump = false
+                    onJumpToPage(target)
+                },
+            )
+        } else {
+            showPageJump = false
+        }
+    }
     gallery?.let { selection ->
         ImageGallery(
             images = selection.images,
@@ -534,10 +558,7 @@ fun ThreadScreen(
     video?.let { selected -> VideoPlayer(selected, onDismiss = { video = null }) }
 }
 
-internal fun buildThreadShareUrl(threadId: Long): String {
-    require(threadId > 0) { "threadId must be positive" }
-    return "https://tieba.baidu.com/p/$threadId"
-}
+
 
 @Composable
 private fun MainPost(
@@ -973,3 +994,51 @@ private val Post.likeObjectType: dev.infinityf4p.tiebapure.core.model.TiebaLikeO
 
 private fun String.postIdFromListKey(): ULong? =
     removePrefix("post-").takeIf { it.length != length }?.toULongOrNull()
+
+
+@Composable
+private fun ThreadPageJumpDialog(
+    currentPage: Int,
+    totalPages: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int) -> Unit,
+) {
+    var input by remember(currentPage) { mutableStateOf(currentPage.toString()) }
+    val parsed = input.trim().toIntOrNull()
+    val valid = parsed != null && parsed in 1..totalPages
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("跳转页码") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "当前第 $currentPage 页，共 $totalPages 页",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { value -> input = value.filter(Char::isDigit).take(6) },
+                    label = { Text("输入目标页码 (1-$totalPages)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { parsed?.let(onConfirm) },
+                enabled = valid,
+            ) { Text("跳转") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消") }
+        },
+    )
+}
+
+internal fun buildThreadShareUrl(threadId: Long): String {
+    require(threadId > 0) { "threadId must be positive" }
+    return "https://tieba.baidu.com/p/$threadId"
+}

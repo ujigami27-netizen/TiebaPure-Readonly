@@ -12,7 +12,7 @@ class OriginalImageLoader internal constructor(
     context: Context,
     client: OkHttpClient,
 ) {
-    constructor(context: Context) : this(context, OkHttpClient())
+    constructor(context: Context) : this(context, SharedMediaHttpClient.instance)
 
     private val cacheDirectory = File(context.cacheDir, "trusted-images")
     private val downloader = SecureMediaDownloader(
@@ -88,7 +88,7 @@ class SecureImageDownloadClient internal constructor(
     context: Context,
     client: OkHttpClient,
 ) {
-    constructor(context: Context) : this(context, OkHttpClient())
+    constructor(context: Context) : this(context, SharedMediaHttpClient.instance)
 
     private val directory = File(context.cacheDir, "image-exports")
     private val downloader = SecureMediaDownloader(

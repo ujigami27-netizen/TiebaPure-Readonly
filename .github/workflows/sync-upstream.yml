@@ -1,0 +1,40 @@
+name: Check Upstream Updates
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream TiebaPure-Android
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/infinityf4p/TiebaPure-Android.git || true
+          git fetch upstream --tags
+
+          BEHIND_COUNT=$(git rev-list --count HEAD..upstream/main)
+          LATEST_TAG=$(git describe --tags --abbrev=0 upstream/main 2>/dev/null || echo "none")
+          {
+            echo "## 上游更新检查 (infinityf4p/TiebaPure-Android)"
+            echo "- 最新上游标签：\`$LATEST_TAG\`"
+            echo "- 当前分支落后上游提交数：**$BEHIND_COUNT**"
+            if [ "$BEHIND_COUNT" -gt 0 ]; then
+              echo ""
+              echo "### 新增上游提交"
+              git log --oneline -n 20 HEAD..upstream/main | sed 's/^/- /'
+            else
+              echo ""
+              echo "当前已与上游 \`upstream/main\` 保持同步。"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

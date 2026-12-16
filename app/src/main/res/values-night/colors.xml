@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="window_background">#101218</color>
+    <color name="ic_launcher_background">#151822</color>
+    <color name="ic_tieba_bubble_cyan">#38C6FF</color>
+    <color name="ic_tieba_bubble_pink">#FF6B8A</color>
+    <color name="ic_tieba_bubble_indigo">#4743C6</color>
+    <color name="ic_tieba_glyph">#F5F7FF</color>
+</resources>

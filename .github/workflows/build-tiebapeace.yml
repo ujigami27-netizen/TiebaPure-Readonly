@@ -1,0 +1,199 @@
+name: Build TiebaPeace APK
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish signed Release APK to GitHub Releases'
+        type: boolean
+        default: true
+      release_tag:
+        description: 'Release tag (default: v<versionName>, e.g. v1.1.1-peace.1)'
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-tiebapeace-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          check-latest: false
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb # v6.3.0
+        with:
+          cache-provider: basic
+          validate-wrappers: true
+
+      - name: Set up Android SDK 36
+        uses: android-actions/setup-android@40fd30fb8d7440372e1316f5d1809ec01dcd3699 # v4.0.1
+        with:
+          cmdline-tools-version: 14742923
+          log-accepted-android-sdk-licenses: false
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Peace Policy & Branding Static Verification
+        run: |
+          set -euo pipefail
+          # 1. Zero outbound sharing (createChooser / sharePublicLink)
+          if grep -rn "Intent\.createChooser\|sharePublicLink(" app/src/main core/*/src/main feature/*/src/main; then
+            echo "ERROR: Outbound sharing code detected!"
+            exit 1
+          fi
+          # 2. Zero Material You / Monet dynamic colors or monochrome adaptive icon layer
+          if grep -rn "dynamicLightColorScheme\|dynamicDarkColorScheme\|<monochrome\|system_accent" app/src/main core/*/src/main feature/*/src/main; then
+            echo "ERROR: Monet / dynamic color / monochrome icon reference detected!"
+            exit 1
+          fi
+          # 3. Verify independent fork identity & update endpoint
+          grep -Fq 'applicationId = "io.github.ujigami27.tiebapeace"' app/build.gradle.kts
+          grep -Fq 'TiebaPure-Readonly' app/src/main/kotlin/dev/infinityf4p/tiebapure/peace/PeaceConfig.kt
+          echo "Peace static checks passed."
+
+      - name: Run all unit tests
+        run: ./gradlew --no-daemon --stacktrace test
+
+      - name: Run Release Lint
+        run: ./gradlew --no-daemon --stacktrace :app:lintRelease
+
+      - name: Prepare Release Signing Keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.TIEBAPEACE_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.TIEBAPEACE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TIEBAPEACE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TIEBAPEACE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/tiebapeace-release.jks"
+          if [ -n "${KEYSTORE_B64:-}" ] && [ -n "${STORE_PASS:-}" ] && [ -n "${KEY_ALIAS:-}" ] && [ -n "${KEY_PASS:-}" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
+            echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+            echo "store_password=$STORE_PASS" >> "$GITHUB_OUTPUT"
+            echo "key_alias=$KEY_ALIAS" >> "$GITHUB_OUTPUT"
+            echo "key_password=$KEY_PASS" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=persistent_secret" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::TIEBAPEACE_KEYSTORE_BASE64 secrets not configured; generating temporary signing key for this build."
+            keytool -genkeypair -noprompt \
+              -keystore "$KEYSTORE_PATH" \
+              -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias tiebapeace \
+              -storepass tiebapeace-ci-temp \
+              -keypass tiebapeace-ci-temp \
+              -dname "CN=TiebaPeace, OU=Independent Fork, O=ujigami27, C=CN"
+            echo "keystore_path=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+            echo "store_password=tiebapeace-ci-temp" >> "$GITHUB_OUTPUT"
+            echo "key_alias=tiebapeace" >> "$GITHUB_OUTPUT"
+            echo "key_password=tiebapeace-ci-temp" >> "$GITHUB_OUTPUT"
+            echo "signing_mode=ephemeral" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build signed Release APK
+        env:
+          TIEBAPEACE_KEYSTORE: ${{ steps.signing.outputs.keystore_path }}
+          TIEBAPEACE_STORE_PASSWORD: ${{ steps.signing.outputs.store_password }}
+          TIEBAPEACE_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
+          TIEBAPEACE_KEY_PASSWORD: ${{ steps.signing.outputs.key_password }}
+        run: ./gradlew --no-daemon --stacktrace :app:assembleRelease
+
+      - name: Verify APK signature, metadata, and licenses
+        id: verify
+        run: |
+          set -euo pipefail
+          VERSION_NAME=$(grep -Eo 'versionName = "[^"]+"' app/build.gradle.kts | head -n1 | cut -d'"' -f2)
+          RAW_APK="app/build/outputs/apk/release/app-release.apk"
+          OUT_DIR="app/build/outputs/peace-release"
+          mkdir -p "$OUT_DIR"
+          OUT_APK="$OUT_DIR/TiebaPeace-${VERSION_NAME}-release.apk"
+          cp "$RAW_APK" "$OUT_APK"
+
+          BUILD_TOOLS="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$OUT_APK"
+
+          BADGING=$("$BUILD_TOOLS/aapt2" dump badging "$OUT_APK")
+          echo "$BADGING" | head -n 20
+          echo "$BADGING" | grep -Fq "name='io.github.ujigami27.tiebapeace'"
+          echo "$BADGING" | grep -Fq "application-label:'贴吧Peace'"
+
+          for license in GPL-3.0-only.txt Apache-2.0.txt Protocol-Buffers-BSD-3-Clause.txt THIRD_PARTY_NOTICES.md; do
+            unzip -Z1 "$OUT_APK" | grep -Fxq "assets/licenses/$license"
+          done
+
+          (cd "$OUT_DIR" && sha256sum "TiebaPeace-${VERSION_NAME}-release.apk" > "TiebaPeace-${VERSION_NAME}-SHA256SUMS.txt")
+          cat "$OUT_DIR/TiebaPeace-${VERSION_NAME}-SHA256SUMS.txt"
+
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_path=$OUT_APK" >> "$GITHUB_OUTPUT"
+          echo "sha_path=$OUT_DIR/TiebaPeace-${VERSION_NAME}-SHA256SUMS.txt" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: TiebaPeace-${{ steps.verify.outputs.version_name }}-${{ github.sha }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            ${{ steps.verify.outputs.apk_path }}
+            ${{ steps.verify.outputs.sha_path }}
+            app/build/reports/lint-results-release.html
+            app/build/outputs/mapping/release/mapping.txt
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VERSION_NAME="${{ steps.verify.outputs.version_name }}"
+          if starts_tag="${GITHUB_REF_NAME:-}" && [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$starts_tag"
+          elif [ -n "${{ inputs.release_tag }}" ]; then
+            TAG="${{ inputs.release_tag }}"
+          else
+            TAG="v${VERSION_NAME}"
+          fi
+
+          SIGNING_NOTE=""
+          if [ "${{ steps.signing.outputs.signing_mode }}" = "ephemeral" ]; then
+            SIGNING_NOTE=$'\n\n> ⚠️ 本次构建使用临时签名密钥。如需后续覆盖安装，请在仓库 Secrets 中配置 `TIEBAPEACE_KEYSTORE_BASE64`、`TIEBAPEACE_STORE_PASSWORD`、`TIEBAPEACE_KEY_ALIAS` 与 `TIEBAPEACE_KEY_PASSWORD`。'
+          fi
+
+          NOTES="## 贴吧Peace ${VERSION_NAME}
+
+          - **平和模式（无损运行时门控）**：默认锁定发帖、回帖/楼中楼、改资料、删帖、点赞、关注、云端收藏与签到；永久移除对外分享；隐藏管理入口（设置 → 只读防护连点 5 次）提供个人整理细粒度开关、10 秒冷静期、内存级定时自动回锁（15/30 分钟/重启恢复）与内存拦截日志。
+          - **视觉与动效统一**：静态非莫奈 Material 3 浅/深色主题（全项通过 WCAG AA），新版贴吧「贴」矢量图标支持自动浅/深色切换与 Android 12+ 启动屏统一，区分底部 Tab 淡入淡出与层级 Shared-Axis X 动效。
+          - **独立分支更新**：内置 GitHub Releases 更新检查指向独立仓库，保留完整上游同步能力。${SIGNING_NOTE}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "${{ steps.verify.outputs.apk_path }}" \
+              "${{ steps.verify.outputs.sha_path }}" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              "${{ steps.verify.outputs.apk_path }}" \
+              "${{ steps.verify.outputs.sha_path }}" \
+              --title "贴吧Peace ${VERSION_NAME}" \
+              --notes "$NOTES"
+          fi

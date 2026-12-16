@@ -20,6 +20,12 @@ import dev.infinityf4p.tiebapure.core.network.TiebaHttpClientFactory
 import dev.infinityf4p.tiebapure.core.network.TiebaRequestBuilder
 import dev.infinityf4p.tiebapure.core.network.TiebaTransport
 import dev.infinityf4p.tiebapure.feature.account.clearBaiduWebSession
+import dev.infinityf4p.tiebapure.core.model.ContentSubmissionKind
+import dev.infinityf4p.tiebapure.peace.PeacePolicyController
+import dev.infinityf4p.tiebapure.peace.PeaceUpdateChecker
+import dev.infinityf4p.tiebapure.peace.PeaceWriteAction
+import dev.infinityf4p.tiebapure.peace.ReadOnlyTiebaWriteService
+import dev.infinityf4p.tiebapure.peace.SharedPrefsPeacePolicyPreferences
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,13 +52,22 @@ class AppContainer(context: Context) {
     val readerFonts = AppReaderFontStore(appContext)
 
     private val requestBuilder = TiebaRequestBuilder(deviceProfile(appContext))
-    private val transport = TiebaTransport(TiebaHttpClientFactory.create())
+    private val httpClient = TiebaHttpClientFactory.create()
+    private val transport = TiebaTransport(httpClient)
     private val readService = DefaultTiebaReadService(
         transport = transport,
         requestBuilder = requestBuilder,
     )
     private val accountService = DefaultTiebaAccountService(transport, requestBuilder)
-    private val writeService = DefaultTiebaWriteService(transport, accountService, requestBuilder)
+    val peacePolicy = PeacePolicyController(
+        preferences = SharedPrefsPeacePolicyPreferences(appContext),
+        scope = applicationScope,
+    )
+    private val writeService = ReadOnlyTiebaWriteService(
+        delegate = DefaultTiebaWriteService(transport, accountService, requestBuilder),
+        policy = peacePolicy,
+    )
+    val peaceUpdateChecker = PeaceUpdateChecker(httpClient)
     private val accountSessions = AppAccountSessionController(
         initialState = credentialVault.load(),
         saveState = credentialVault::save,
@@ -117,8 +132,11 @@ class AppContainer(context: Context) {
         mutationRepository,
         AppDraftFileStore(appContext),
         submissionAllowed = { kind ->
-            val current = currentSettings.value
-            contentSubmissionEnabled(kind, current.postingEnabled, current.replyingEnabled)
+            val action = when (kind) {
+                ContentSubmissionKind.NewThread -> PeaceWriteAction.PostThread
+                else -> PeaceWriteAction.ReplyContent
+            }
+            peacePolicy.isAllowed(action)
         },
     )
     var profilePendingEdit: UserProfile? = null
@@ -135,17 +153,7 @@ class AppContainer(context: Context) {
         }
         applicationScope.launch { composerRepository.repairStorage() }
         applicationScope.launch { savedThreads.repairStorage() }
-        applicationScope.launch {
-            combine(account, currentSettings) { activeAccount, activeSettings ->
-                activeAccount?.sessionIdentity() to activeSettings.autoSignEnabled
-            }
-                .distinctUntilChanged()
-                .collect { (session, enabled) ->
-                    if (session != null && enabled) {
-                        runCatching { settingsAccountActions.signAutomaticallyIfNeeded() }
-                    }
-                }
-        }
+        // TiebaPeace strict read-only mode: automatic forum sign-in is permanently disabled.
     }
 
     fun stageProfileEdit(profile: UserProfile?) {

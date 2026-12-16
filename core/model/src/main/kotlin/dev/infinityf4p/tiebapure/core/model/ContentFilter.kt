@@ -7,8 +7,22 @@ data class TiebaBlocklistSnapshot(
     val forumIds: Set<Long> = emptySet(),
     val forumNames: Set<String> = emptySet(),
 ) {
+    private val compiledKeywordMatchers: List<(String) -> Boolean> = keywords.map { raw ->
+        if (raw.length >= 3 && raw.startsWith("/") && raw.endsWith("/")) {
+            val pattern = raw.substring(1, raw.length - 1)
+            val compiled = runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull()
+            if (compiled != null) {
+                { text: String -> compiled.containsMatchIn(text) }
+            } else {
+                { text: String -> text.contains(raw, ignoreCase = true) }
+            }
+        } else {
+            { text: String -> text.contains(raw, ignoreCase = true) }
+        }
+    }
+
     fun containsKeyword(text: String): Boolean = text.isNotEmpty() &&
-        keywords.any { keyword -> text.contains(keyword, ignoreCase = true) }
+        compiledKeywordMatchers.any { matcher -> matcher(text) }
 
     fun blocksUser(user: UserSummary): Boolean =
         (user.id > 0 && user.id in userIds) ||

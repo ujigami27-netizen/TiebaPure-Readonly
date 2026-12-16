@@ -45,7 +45,7 @@ class SettingsPolicyTest {
 
     @Test fun aboutInfoLinksToAndroidRepository() {
         assertEquals(
-            "https://github.com/infinityf4p/TiebaPure-Android",
+            "https://github.com/ujigami27-netizen/TiebaPure-Readonly",
             SettingsAboutInfo(versionName = "test").projectUrl,
         )
     }
@@ -63,7 +63,7 @@ class SettingsPolicyTest {
 
     @Test fun blocklistFootersExplainEveryMatchingRule() {
         assertEquals(
-            "标题或内容包含关键词的帖子和楼层会被隐藏，不区分大小写。",
+            "标题或内容包含关键词的帖子和楼层会被隐藏，不区分大小写；支持 /正则/ 语法（例如 /广告|代练/）。",
             blocklistFooter(BlocklistEntryKind.Keyword),
         )
         assertEquals(

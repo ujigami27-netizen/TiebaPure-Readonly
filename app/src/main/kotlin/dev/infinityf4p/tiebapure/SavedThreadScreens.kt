@@ -164,7 +164,7 @@ fun SavedThreadsRoute(
                                 enabled = entries.isNotEmpty(),
                                 onClick = {
                                     menuExpanded = false
-                                    exportLauncher.launch("TiebaPure-${System.currentTimeMillis()}.tiebapurebackup")
+                                    exportLauncher.launch("TiebaPeace-${System.currentTimeMillis()}.tiebapeacebackup")
                                 },
                             )
                             DropdownMenuItem(
@@ -427,7 +427,6 @@ fun SavedThreadDetailRoute(
     onForumClick: (Forum) -> Unit,
     onUserClick: (Long) -> Unit,
     onLinkClick: (String) -> Unit,
-    onShare: () -> Unit,
     onDownloadImage: (ImageContent) -> Unit,
     onSaveImage: ImageSaveAction?,
     modifier: Modifier = Modifier,
@@ -448,7 +447,6 @@ fun SavedThreadDetailRoute(
             onForumClick = onForumClick,
             onUserClick = onUserClick,
             onLinkClick = onLinkClick,
-            onShare = onShare,
             onDownloadImage = onDownloadImage,
             onSaveImage = onSaveImage,
             modifier = modifier,
@@ -492,7 +490,6 @@ private fun SavedThreadDetailScreen(
     onForumClick: (Forum) -> Unit,
     onUserClick: (Long) -> Unit,
     onLinkClick: (String) -> Unit,
-    onShare: () -> Unit,
     onDownloadImage: (ImageContent) -> Unit,
     onSaveImage: ImageSaveAction?,
     modifier: Modifier,
@@ -565,8 +562,7 @@ private fun SavedThreadDetailScreen(
                 onReply = {},
                 onUserClick = onUserClick,
                 onLinkClick = onLinkClick,
-                onShare = onShare,
-                onOpenSubposts = { selectedPostId = it.id },
+                    onOpenSubposts = { selectedPostId = it.id },
                 onCloseSubposts = { selectedPostId = null },
                 onLoadMoreSubposts = {},
                 onRetrySubposts = {},

@@ -515,7 +515,7 @@ private fun RiskConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit)
         onDismissRequest = onDismiss,
         title = { Text("实验性发布功能") },
         text = {
-            Text("TiebaPure 通过非官方实验接口发帖和回复。使用时可能触发贴吧风控，导致内容被隐藏或删除、账号功能受限；极端情况下账号可能被冻结。若发送结果无法确认，应用不会自动重发，请先刷新页面核对。")
+            Text("贴吧Peace 通过非官方实验接口发帖和回复。使用时可能触发贴吧风控，导致内容被隐藏或删除、账号功能受限；极端情况下账号可能被冻结。若发送结果无法确认，应用不会自动重发，请先刷新页面核对。")
         },
         confirmButton = { TextButton(onClick = onConfirm) { Text("了解并继续") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },

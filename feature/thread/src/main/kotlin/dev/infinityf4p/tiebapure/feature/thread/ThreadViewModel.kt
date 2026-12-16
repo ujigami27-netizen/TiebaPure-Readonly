@@ -146,6 +146,46 @@ class ThreadViewModel(
         }
     }
 
+    fun jumpToPage(targetPage: Int) {
+        val snapshot = mutableState.value
+        val currentPage = snapshot.page ?: return
+        val maxPage = currentPage.totalPage.coerceAtLeast(1)
+        val clamped = targetPage.coerceIn(1, maxPage)
+        failedLoadOperation = null
+        val key = ThreadRequestKey(snapshot.sort, snapshot.onlyThreadAuthor, clamped)
+        val generation = beginThreadRequest(key)
+        threadJob = viewModelScope.launch {
+            updateThreadStateIfCurrent(generation, key) {
+                it.copy(isRefreshing = true, isLoadingMore = false, errorMessage = null)
+            }
+            runCatching {
+                repository.threadPage(
+                    threadId = threadId,
+                    page = clamped,
+                    sort = snapshot.sort,
+                    onlyThreadAuthor = snapshot.onlyThreadAuthor,
+                ).also { ensureCurrentThreadRequest(generation, key) }
+            }.onSuccess { jumped ->
+                updateThreadStateIfCurrent(generation, key) { current ->
+                    current.copy(
+                        page = mergeThreadMetadata(current.page, jumped),
+                        posts = mergePosts(emptyList(), jumped.posts, jumped.mainPost?.id),
+                        isInitialLoading = false,
+                        isRefreshing = false,
+                        isLoadingMore = false,
+                    )
+                }
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                if (!isCurrentThreadRequest(generation, key)) return@onFailure
+                failedLoadOperation = ThreadLoadOperation.Refresh
+                updateThreadStateIfCurrent(generation, key) {
+                    it.copy(isRefreshing = false, errorMessage = error.userFacingMessage())
+                }
+            }
+        }
+    }
+
     fun retry() {
         when (failedLoadOperation) {
             ThreadLoadOperation.LoadMore -> loadMore()

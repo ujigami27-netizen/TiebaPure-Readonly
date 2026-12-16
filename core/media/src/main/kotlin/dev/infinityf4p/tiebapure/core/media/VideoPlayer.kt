@@ -123,7 +123,7 @@ class SecureVideoDownloadClient internal constructor(
     client: OkHttpClient,
     maximumBytes: Long,
 ) {
-    constructor(context: Context) : this(context, OkHttpClient(), MAXIMUM_VIDEO_BYTES)
+    constructor(context: Context) : this(context, SharedMediaHttpClient.instance, MAXIMUM_VIDEO_BYTES)
 
     private val directory = File(context.cacheDir, "video-playback")
     private val downloader = SecureMediaDownloader(

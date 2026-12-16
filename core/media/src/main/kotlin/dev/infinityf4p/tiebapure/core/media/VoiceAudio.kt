@@ -114,7 +114,7 @@ class SecureVoiceAudioDownloadClient internal constructor(
     client: OkHttpClient,
     maximumBytes: Long,
 ) {
-    constructor(context: Context) : this(context, OkHttpClient(), MAXIMUM_AUDIO_BYTES)
+    constructor(context: Context) : this(context, SharedMediaHttpClient.instance, MAXIMUM_AUDIO_BYTES)
 
     private val downloader = SecureMediaDownloader(
         directory = File(context.cacheDir, "voice-playback"),

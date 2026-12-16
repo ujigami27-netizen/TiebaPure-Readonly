@@ -103,8 +103,7 @@ class ThreadScreenTest {
                         canLike = false,
                         canCollect = false,
                     ),
-                    onShare = { shareCalls += 1 },
-                )
+                                    )
             }
         }
 
@@ -272,8 +271,7 @@ private fun TestThreadScreen(
     onForumClick: ((Forum) -> Unit)? = null,
     onLoadMore: () -> Unit = {},
     onRetry: () -> Unit = {},
-    onShare: () -> Unit = {},
-    onSave: (() -> Unit)? = null,
+        onSave: (() -> Unit)? = null,
     onOpenSubposts: (Post) -> Unit = {},
 ) {
     ThreadScreen(
@@ -289,8 +287,7 @@ private fun TestThreadScreen(
         onReply = {},
         onUserClick = {},
         onLinkClick = {},
-        onShare = onShare,
-        onSave = onSave,
+                onSave = onSave,
         onOpenSubposts = onOpenSubposts,
         onCloseSubposts = {},
         onLoadMoreSubposts = {},

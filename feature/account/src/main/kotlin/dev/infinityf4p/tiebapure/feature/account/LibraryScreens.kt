@@ -45,6 +45,7 @@ fun ThreadFavoritesRoute(
     onLogin: () -> Unit,
     onOpenFavorite: (AccountThreadFavorite) -> Unit,
     modifier: Modifier = Modifier,
+    canMutate: Boolean = true,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ThreadFavoritesScreen(
@@ -60,6 +61,7 @@ fun ThreadFavoritesRoute(
         viewModel::loadMore,
         viewModel::removeSelected,
         modifier,
+        canMutate,
     )
 }
 
@@ -77,15 +79,16 @@ fun ThreadFavoritesScreen(
     onLoadMore: () -> Unit,
     onRemoveSelected: () -> Unit,
     modifier: Modifier = Modifier,
+    canMutate: Boolean = true,
 ) {
     var confirmsDeletion by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AccountScreenHeader(
             title = "帖子收藏",
             onBack = onBack,
-            actionLabel = if (state.isSelecting) "完成" else "管理",
-            actionEnabled = state.favorites.isNotEmpty() && !state.isRemoving,
-            onAction = { onSetSelecting(!state.isSelecting) },
+            actionLabel = if (canMutate) (if (state.isSelecting) "完成" else "管理") else null,
+            actionEnabled = canMutate && state.favorites.isNotEmpty() && !state.isRemoving,
+            onAction = if (canMutate) ({ onSetSelecting(!state.isSelecting) }) else null,
         )
         if (!state.isLoggedIn) {
             LoginRequiredPane("登录后查看收藏", "账号收藏由百度同步，登录后可以在这里管理。", onLogin)
@@ -145,7 +148,7 @@ fun ThreadFavoritesScreen(
                 }
             }
         }
-        if (state.isSelecting) {
+        if (canMutate && state.isSelecting) {
             SelectionBar(
                 selectedCount = state.selectedThreadIds.size,
                 enabled = !state.isRemoving && state.selectedThreadIds.none {
