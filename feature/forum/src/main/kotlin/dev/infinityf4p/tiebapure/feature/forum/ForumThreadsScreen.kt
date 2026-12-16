@@ -324,7 +324,7 @@ fun ForumThreadsScreen(
                         }
                     }
                 }
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = showScrollToTop,
                     enter = fadeIn(),
                     exit = fadeOut(),
