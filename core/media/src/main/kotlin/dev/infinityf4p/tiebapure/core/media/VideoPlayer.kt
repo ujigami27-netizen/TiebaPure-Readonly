@@ -73,6 +73,9 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
 private sealed interface VideoPlayerState {
@@ -123,30 +126,30 @@ class SecureVideoDownloadClient internal constructor(
     client: OkHttpClient,
     maximumBytes: Long,
 ) {
-    constructor(context: Context) : this(context, OkHttpClient(), MAXIMUM_VIDEO_BYTES)
+    constructor(context: Context) : this(context.applicationContext ?: context, SharedMediaHttpClient.instance, MAXIMUM_VIDEO_BYTES)
 
-    private val directory = File(context.cacheDir, "video-playback")
+    private val directory = File((context.applicationContext ?: context).cacheDir, "video-playback")
     private val downloader = SecureMediaDownloader(
         directory = directory,
         suppliedClient = client,
         maximumBytes = maximumBytes,
         kind = RemoteMediaKind.Video,
     )
+    private val staleCleanupCompleted = AtomicBoolean(false)
 
-    init {
-        removeStalePlaybackFiles(directory)
-    }
-
-    suspend fun download(url: String, onProgress: (Float) -> Unit = {}): VideoFileLease {
+    suspend fun download(url: String, onProgress: (Float) -> Unit = {}): VideoFileLease = withContext(Dispatchers.IO) {
+        if (staleCleanupCompleted.compareAndSet(false, true)) {
+            removeStalePlaybackFiles(directory)
+        }
         OfflineMediaPolicy.resolve(url)?.let { local ->
             check(MediaFileSignatures.matches(local, "video/mp4", RemoteMediaKind.Video)) {
                 "Unsupported local video"
             }
             onProgress(1f)
-            return VideoFileLease(local)
+            return@withContext VideoFileLease(local)
         }
         val downloaded = downloader.download(url, onProgress)
-        return VideoFileLease(downloaded.lease.file, downloaded.lease)
+        VideoFileLease(downloaded.lease.file, downloaded.lease)
     }
 
     internal companion object {
