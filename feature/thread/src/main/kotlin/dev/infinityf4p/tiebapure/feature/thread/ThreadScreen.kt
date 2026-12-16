@@ -136,7 +136,7 @@ fun ThreadRoute(
     onReply: (ThreadReplyTarget) -> Unit,
     onUserClick: (Long) -> Unit,
     onLinkClick: (String) -> Unit,
-    onShare: (String) -> Unit,
+    onShare: ((String) -> Unit)? = null,
     onSave: ((ThreadPage, List<Post>) -> Unit)? = null,
     isSaving: Boolean = false,
     isSaved: Boolean = false,
@@ -192,7 +192,7 @@ fun ThreadRoute(
             onReply = onReply,
             onUserClick = onUserClick,
             onLinkClick = onLinkClick,
-            onShare = { onShare(buildThreadShareUrl(threadId)) },
+            onShare = onShare?.let { share -> { share(buildThreadShareUrl(threadId)) } },
             onSave = state.page?.let { page ->
                 onSave?.let { save -> { save(page, state.posts) } }
             },
@@ -233,7 +233,7 @@ fun ThreadScreen(
     onReply: (ThreadReplyTarget) -> Unit,
     onUserClick: (Long) -> Unit,
     onLinkClick: (String) -> Unit,
-    onShare: () -> Unit,
+    onShare: (() -> Unit)? = null,
     onSave: (() -> Unit)? = null,
     isSaving: Boolean = false,
     isSaved: Boolean = false,
@@ -413,11 +413,13 @@ fun ThreadScreen(
                             }
                         }
                     }
-                    IconButton(
-                        onClick = onShare,
-                        modifier = Modifier.testTag("thread-share-action"),
-                    ) {
-                        Icon(Icons.Outlined.Share, contentDescription = "分享帖子")
+                    onShare?.let { share ->
+                        IconButton(
+                            onClick = share,
+                            modifier = Modifier.testTag("thread-share-action"),
+                        ) {
+                            Icon(Icons.Outlined.Share, contentDescription = "分享帖子")
+                        }
                     }
                     if (capabilities.canRefresh) {
                         IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {

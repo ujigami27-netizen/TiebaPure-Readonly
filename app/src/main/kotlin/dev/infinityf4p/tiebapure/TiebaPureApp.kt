@@ -823,7 +823,6 @@ private fun AppNavigationHost(
                             message = "未找到可打开网页的应用，请手动访问：$url"
                         }
                     },
-                    onShare = { sharePublicLink(context, it) },
                     onSave = { page, loadedPosts ->
                         if (!isSavingThread) {
                             pendingSaveSource = SavedThreadSaveSource(page, loadedPosts)
@@ -1023,7 +1022,6 @@ private fun AppNavigationHost(
                             message = "未找到可打开网页的应用，请手动访问：$url"
                         }
                     },
-                    onShare = { sharePublicLink(context, "https://tieba.baidu.com/p/$threadId") },
                     onDownloadImage = requestImageDownload,
                     onSaveImage = saveImageAction,
                 )
@@ -1390,18 +1388,6 @@ private fun openPublicLink(context: Context, rawUrl: String): Boolean {
     val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return false
     if (uri.scheme != "https") return false
     return runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.isSuccess
-}
-
-private fun sharePublicLink(context: Context, rawUrl: String) {
-    val uri = runCatching { Uri.parse(rawUrl) }.getOrNull() ?: return
-    if (uri.scheme != "https" || uri.host != "tieba.baidu.com") return
-    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, uri.toString())
-    }
-    runCatching {
-        context.startActivity(Intent.createChooser(sendIntent, "分享帖子"))
-    }
 }
 
 private suspend fun saveImageToMediaStore(
