@@ -204,8 +204,8 @@ object TiebaPureColors {
     val BrandCyan = Color(0xFF1FB6FF)
     val BrandPink = Color(0xFFFF5478)
     val BrandIndigo = Color(0xFF352F9E)
-    val BrandIconBackgroundLight = Color(0xFFFFFFFF)
-    val BrandIconBackgroundDark = Color(0xFF151822)
+    val BrandIconBackgroundLight = Color(0xFF2A87FF)
+    val BrandIconBackgroundDark = Color(0xFF1A2D4D)
 }
 
 object PeaceMotionTokens {

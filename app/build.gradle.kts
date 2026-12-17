@@ -41,8 +41,8 @@ android {
         applicationId = "io.github.ujigami27.tiebapeace"
         minSdk = 23
         targetSdk = 36
-        versionCode = 1010102
-        versionName = "1.1.1-peace.2"
+        versionCode = 1010103
+        versionName = "1.1.1-peace.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
