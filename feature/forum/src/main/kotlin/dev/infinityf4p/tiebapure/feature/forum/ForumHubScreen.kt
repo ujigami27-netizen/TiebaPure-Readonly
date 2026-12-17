@@ -107,7 +107,11 @@ fun ForumHubScreen(
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) { Text("进吧", style = MaterialTheme.typography.titleLarge) }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

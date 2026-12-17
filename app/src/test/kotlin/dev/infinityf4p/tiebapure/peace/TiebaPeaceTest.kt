@@ -102,7 +102,8 @@ class TiebaPeaceTest {
         val fakeDelegate = recordingWriteService(onWrite = { called += it })
         val policy = PeacePolicyController()
         policy.setAllowFollows(true)
-        policy.setAllowLikesAndFavorites(true)
+        policy.setAllowFavorites(true)
+        policy.setAllowLikes(true)
         policy.setAllowForumSign(true)
 
         val guard = ReadOnlyTiebaWriteService(fakeDelegate, policy)
@@ -132,6 +133,46 @@ class TiebaPeaceTest {
             )
         }
         assertFalse(policy.state.value.canShareExternally)
+    }
+
+    @Test
+    fun favoritesLikesAndStopLossDeleteAreIndependentlyDecoupled() = runTest {
+        val called = mutableListOf<String>()
+        val fakeDelegate = recordingWriteService(onWrite = { called += it })
+        val policy = PeacePolicyController()
+        val guard = ReadOnlyTiebaWriteService(fakeDelegate, policy)
+
+        assertEquals(PeaceActionCategory.StopLoss, PeaceWriteAction.DeleteThread.category)
+
+        // Enabling private favorites must NOT unlock public likes or stop-loss delete
+        policy.setAllowFavorites(true)
+        guard.setThreadFavorite(testAccount, 100L, 1uL, true)
+        assertBlocked { guard.setPostLiked(testAccount, 100L, 1uL, TiebaLikeObjectType.Thread, true) }
+        assertBlocked {
+            guard.deleteOwnThread(
+                testAccount,
+                OwnThreadDeletionTarget(forumId = 1, forumName = "android", threadId = 100L, firstPostId = 1uL),
+            )
+        }
+
+        // Enabling stop-loss delete must allow deleting own old thread while keeping posting/replying/profile locked
+        policy.setAllowDeleteOwnThread(true)
+        guard.deleteOwnThread(
+            testAccount,
+            OwnThreadDeletionTarget(forumId = 1, forumName = "android", threadId = 100L, firstPostId = 1uL),
+        )
+        assertBlocked { guard.updateOwnProfile(testAccount, UserProfileEditRequest("n", "intro", UserProfileSex.Male)) }
+        assertBlocked {
+            guard.submitContent(
+                testAccount,
+                ContentSubmissionRequest(
+                    target = ContentSubmissionTarget(ContentSubmissionKind.NewThread, 1, "android"),
+                    title = "t",
+                    body = "b",
+                ),
+            )
+        }
+        assertEquals(listOf("favorite", "deleteThread"), called)
     }
 
     @Test

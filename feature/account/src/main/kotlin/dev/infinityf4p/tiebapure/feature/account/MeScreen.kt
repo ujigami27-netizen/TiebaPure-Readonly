@@ -165,7 +165,7 @@ fun MeScreen(
                         ReaderNavigationRow("关注的吧", icon = Icons.Outlined.StarBorder) {
                             onOpen(AccountDestination.FollowedForums)
                         }
-                        ReaderNavigationRow("关注更新", icon = Icons.Outlined.DynamicFeed) {
+                        ReaderNavigationRow("关注更新", icon = Icons.Outlined.DynamicFeed, showDivider = false) {
                             onOpen(AccountDestination.FollowingUpdates)
                         }
                     }
@@ -183,6 +183,7 @@ fun MeScreen(
                         title = "浏览历史",
                         icon = Icons.Outlined.History,
                         trailing = state.visibleHistoryCount.takeIf { it > 0 }?.toString(),
+                        showDivider = false,
                         onClick = { onOpen(AccountDestination.BrowsingHistory) },
                     )
                 }
@@ -193,7 +194,7 @@ fun MeScreen(
             AccountSectionSurface {
                 Column {
                     ReaderNavigationRow("设置", icon = Icons.Outlined.Settings) { onOpen(AccountDestination.Settings) }
-                    ReaderNavigationRow("关于 贴吧Peace", icon = Icons.Outlined.Info) { onOpen(AccountDestination.About) }
+                    ReaderNavigationRow("关于 贴吧Peace", icon = Icons.Outlined.Info, showDivider = false) { onOpen(AccountDestination.About) }
                 }
             }
         }

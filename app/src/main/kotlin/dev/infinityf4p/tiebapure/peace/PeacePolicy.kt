@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 
 enum class PeaceActionCategory(val label: String) {
     SocialOutput("社交输出"),
+    StopLoss("止损清理"),
     PersonalCuration("个人整理"),
 }
 
@@ -23,12 +24,12 @@ enum class PeaceWriteAction(
     PostThread("发帖", PeaceActionCategory.SocialOutput),
     ReplyContent("回复/楼中楼", PeaceActionCategory.SocialOutput),
     EditProfile("修改个人资料", PeaceActionCategory.SocialOutput),
-    DeleteThread("删除帖子", PeaceActionCategory.SocialOutput),
+    DeleteThread("删除自己的帖子", PeaceActionCategory.StopLoss),
     FollowUser("关注/取关用户", PeaceActionCategory.PersonalCuration),
     FollowForum("关注/取关贴吧", PeaceActionCategory.PersonalCuration),
-    LikePost("点赞/取消点赞", PeaceActionCategory.PersonalCuration),
     FavoriteThread("云端收藏/取消收藏", PeaceActionCategory.PersonalCuration),
     SignForum("贴吧签到", PeaceActionCategory.PersonalCuration),
+    LikePost("点赞/取消点赞", PeaceActionCategory.PersonalCuration),
 }
 
 enum class PeaceAutoRevertDuration(
@@ -49,11 +50,14 @@ data class PeaceBlockedEvent(
 /**
  * Runtime policy state for 贴吧Peace.
  *
- * Design principles (informed by PiliPeace's lossless runtime gating):
+ * Design principles (aligned with PiliPeace's lossless runtime read-only & stop-loss rules):
  * 1. [peaceModeEnabled] is memory-only and ALWAYS starts `true` on every cold start.
- * 2. Social output ([PeaceActionCategory.SocialOutput]) is strictly blocked while Peace Mode is on.
- * 3. Low-friction personal curation toggles default to `false` (strict zero-write out of the box),
- *    but can be selectively enabled in the hidden Peace Mode control panel without unlocking posting/replying.
+ * 2. Social output ([PeaceActionCategory.SocialOutput]: posting, replying, profile edits) is strictly
+ *    blocked while Peace Mode is on.
+ * 3. Stop-loss ([allowDeleteOwnThread]) and personal curation toggles ([allowFollows], [allowFavorites],
+ *    [allowForumSign], [allowLikes]) are cleanly decoupled — private bookmarking is separated from public
+ *    liking, and deleting one's own old post does not require unlocking posting/replying.
+ *    All granular toggles default to `false` for strict zero-write out of the box.
  * 4. External sharing (outbound share intents) is permanently disabled regardless of mode.
  */
 data class PeacePolicyState(
@@ -61,17 +65,19 @@ data class PeacePolicyState(
     val temporaryUnlockExpiresAtMillis: Long? = null,
     val selectedAutoRevert: PeaceAutoRevertDuration = PeaceAutoRevertDuration.FifteenMinutes,
     val allowFollows: Boolean = false,
-    val allowLikesAndFavorites: Boolean = false,
+    val allowFavorites: Boolean = false,
+    val allowLikes: Boolean = false,
     val allowForumSign: Boolean = false,
+    val allowDeleteOwnThread: Boolean = false,
     val blockedEvents: List<PeaceBlockedEvent> = emptyList(),
 ) {
     val canPost: Boolean get() = !peaceModeEnabled
     val canReply: Boolean get() = !peaceModeEnabled
     val canEditProfile: Boolean get() = !peaceModeEnabled
-    val canDeleteThread: Boolean get() = !peaceModeEnabled
+    val canDeleteThread: Boolean get() = !peaceModeEnabled || allowDeleteOwnThread
     val canFollow: Boolean get() = !peaceModeEnabled || allowFollows
-    val canLike: Boolean get() = !peaceModeEnabled || allowLikesAndFavorites
-    val canFavorite: Boolean get() = !peaceModeEnabled || allowLikesAndFavorites
+    val canFavorite: Boolean get() = !peaceModeEnabled || allowFavorites
+    val canLike: Boolean get() = !peaceModeEnabled || allowLikes
     val canSignForum: Boolean get() = !peaceModeEnabled || allowForumSign
     val canShareExternally: Boolean get() = false
 
@@ -81,8 +87,8 @@ data class PeacePolicyState(
         PeaceWriteAction.EditProfile -> canEditProfile
         PeaceWriteAction.DeleteThread -> canDeleteThread
         PeaceWriteAction.FollowUser, PeaceWriteAction.FollowForum -> canFollow
-        PeaceWriteAction.LikePost -> canLike
         PeaceWriteAction.FavoriteThread -> canFavorite
+        PeaceWriteAction.LikePost -> canLike
         PeaceWriteAction.SignForum -> canSignForum
     }
 
@@ -95,28 +101,38 @@ data class PeacePolicyState(
 
 interface PeacePolicyPreferences {
     fun loadAllowFollows(): Boolean
-    fun loadAllowLikesAndFavorites(): Boolean
+    fun loadAllowFavorites(): Boolean
+    fun loadAllowLikes(): Boolean
     fun loadAllowForumSign(): Boolean
+    fun loadAllowDeleteOwnThread(): Boolean
     fun loadAutoRevert(): PeaceAutoRevertDuration
     fun saveAllowFollows(value: Boolean)
-    fun saveAllowLikesAndFavorites(value: Boolean)
+    fun saveAllowFavorites(value: Boolean)
+    fun saveAllowLikes(value: Boolean)
     fun saveAllowForumSign(value: Boolean)
+    fun saveAllowDeleteOwnThread(value: Boolean)
     fun saveAutoRevert(value: PeaceAutoRevertDuration)
 }
 
 class InMemoryPeacePolicyPreferences : PeacePolicyPreferences {
     private var allowFollows = false
-    private var allowLikesAndFavorites = false
+    private var allowFavorites = false
+    private var allowLikes = false
     private var allowForumSign = false
+    private var allowDeleteOwnThread = false
     private var autoRevert = PeaceAutoRevertDuration.FifteenMinutes
 
     override fun loadAllowFollows(): Boolean = allowFollows
-    override fun loadAllowLikesAndFavorites(): Boolean = allowLikesAndFavorites
+    override fun loadAllowFavorites(): Boolean = allowFavorites
+    override fun loadAllowLikes(): Boolean = allowLikes
     override fun loadAllowForumSign(): Boolean = allowForumSign
+    override fun loadAllowDeleteOwnThread(): Boolean = allowDeleteOwnThread
     override fun loadAutoRevert(): PeaceAutoRevertDuration = autoRevert
     override fun saveAllowFollows(value: Boolean) { allowFollows = value }
-    override fun saveAllowLikesAndFavorites(value: Boolean) { allowLikesAndFavorites = value }
+    override fun saveAllowFavorites(value: Boolean) { allowFavorites = value }
+    override fun saveAllowLikes(value: Boolean) { allowLikes = value }
     override fun saveAllowForumSign(value: Boolean) { allowForumSign = value }
+    override fun saveAllowDeleteOwnThread(value: Boolean) { allowDeleteOwnThread = value }
     override fun saveAutoRevert(value: PeaceAutoRevertDuration) { autoRevert = value }
 }
 
@@ -125,8 +141,12 @@ class SharedPrefsPeacePolicyPreferences(context: Context) : PeacePolicyPreferenc
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     override fun loadAllowFollows(): Boolean = prefs.getBoolean(KEY_ALLOW_FOLLOWS, false)
-    override fun loadAllowLikesAndFavorites(): Boolean = prefs.getBoolean(KEY_ALLOW_LIKES_FAVORITES, false)
+    override fun loadAllowFavorites(): Boolean =
+        prefs.getBoolean(KEY_ALLOW_FAVORITES, prefs.getBoolean(KEY_LEGACY_ALLOW_LIKES_FAVORITES, false))
+    override fun loadAllowLikes(): Boolean =
+        prefs.getBoolean(KEY_ALLOW_LIKES, prefs.getBoolean(KEY_LEGACY_ALLOW_LIKES_FAVORITES, false))
     override fun loadAllowForumSign(): Boolean = prefs.getBoolean(KEY_ALLOW_FORUM_SIGN, false)
+    override fun loadAllowDeleteOwnThread(): Boolean = prefs.getBoolean(KEY_ALLOW_DELETE_OWN_THREAD, false)
     override fun loadAutoRevert(): PeaceAutoRevertDuration {
         val raw = prefs.getString(KEY_AUTO_REVERT, null)
         return PeaceAutoRevertDuration.entries.firstOrNull { it.name == raw }
@@ -137,12 +157,20 @@ class SharedPrefsPeacePolicyPreferences(context: Context) : PeacePolicyPreferenc
         prefs.edit().putBoolean(KEY_ALLOW_FOLLOWS, value).apply()
     }
 
-    override fun saveAllowLikesAndFavorites(value: Boolean) {
-        prefs.edit().putBoolean(KEY_ALLOW_LIKES_FAVORITES, value).apply()
+    override fun saveAllowFavorites(value: Boolean) {
+        prefs.edit().putBoolean(KEY_ALLOW_FAVORITES, value).apply()
+    }
+
+    override fun saveAllowLikes(value: Boolean) {
+        prefs.edit().putBoolean(KEY_ALLOW_LIKES, value).apply()
     }
 
     override fun saveAllowForumSign(value: Boolean) {
         prefs.edit().putBoolean(KEY_ALLOW_FORUM_SIGN, value).apply()
+    }
+
+    override fun saveAllowDeleteOwnThread(value: Boolean) {
+        prefs.edit().putBoolean(KEY_ALLOW_DELETE_OWN_THREAD, value).apply()
     }
 
     override fun saveAutoRevert(value: PeaceAutoRevertDuration) {
@@ -152,8 +180,11 @@ class SharedPrefsPeacePolicyPreferences(context: Context) : PeacePolicyPreferenc
     private companion object {
         const val PREFS_NAME = "tiebapeace_policy_v1"
         const val KEY_ALLOW_FOLLOWS = "allow_follows"
-        const val KEY_ALLOW_LIKES_FAVORITES = "allow_likes_favorites"
+        const val KEY_LEGACY_ALLOW_LIKES_FAVORITES = "allow_likes_favorites"
+        const val KEY_ALLOW_FAVORITES = "allow_favorites"
+        const val KEY_ALLOW_LIKES = "allow_likes"
         const val KEY_ALLOW_FORUM_SIGN = "allow_forum_sign"
+        const val KEY_ALLOW_DELETE_OWN_THREAD = "allow_delete_own_thread"
         const val KEY_AUTO_REVERT = "auto_revert"
     }
 }
@@ -169,8 +200,10 @@ class PeacePolicyController(
             temporaryUnlockExpiresAtMillis = null,
             selectedAutoRevert = preferences.loadAutoRevert(),
             allowFollows = preferences.loadAllowFollows(),
-            allowLikesAndFavorites = preferences.loadAllowLikesAndFavorites(),
+            allowFavorites = preferences.loadAllowFavorites(),
+            allowLikes = preferences.loadAllowLikes(),
             allowForumSign = preferences.loadAllowForumSign(),
+            allowDeleteOwnThread = preferences.loadAllowDeleteOwnThread(),
             blockedEvents = emptyList(),
         ),
     )
@@ -228,14 +261,24 @@ class PeacePolicyController(
         _state.update { it.copy(allowFollows = enabled) }
     }
 
-    fun setAllowLikesAndFavorites(enabled: Boolean) {
-        preferences.saveAllowLikesAndFavorites(enabled)
-        _state.update { it.copy(allowLikesAndFavorites = enabled) }
+    fun setAllowFavorites(enabled: Boolean) {
+        preferences.saveAllowFavorites(enabled)
+        _state.update { it.copy(allowFavorites = enabled) }
+    }
+
+    fun setAllowLikes(enabled: Boolean) {
+        preferences.saveAllowLikes(enabled)
+        _state.update { it.copy(allowLikes = enabled) }
     }
 
     fun setAllowForumSign(enabled: Boolean) {
         preferences.saveAllowForumSign(enabled)
         _state.update { it.copy(allowForumSign = enabled) }
+    }
+
+    fun setAllowDeleteOwnThread(enabled: Boolean) {
+        preferences.saveAllowDeleteOwnThread(enabled)
+        _state.update { it.copy(allowDeleteOwnThread = enabled) }
     }
 
     fun temporarilyUnlock(duration: PeaceAutoRevertDuration = _state.value.selectedAutoRevert) {

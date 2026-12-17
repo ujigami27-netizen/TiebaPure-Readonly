@@ -37,13 +37,17 @@ class AppNavigationPolicyTest {
     }
 
     @Test
-    fun compactRootNavigationIsHiddenForThreadAndComposerOnly() {
+    fun compactRootNavigationIsShownOnlyForTopLevelDestinations() {
+        assertTrue(shouldShowCompactRootNavigation("home"))
+        assertTrue(shouldShowCompactRootNavigation("forums"))
+        assertTrue(shouldShowCompactRootNavigation("me"))
+        assertTrue(shouldShowCompactRootNavigation(null))
         assertFalse(shouldShowCompactRootNavigation("thread/{threadId}?postId={postId}"))
         assertFalse(shouldShowCompactRootNavigation("compose/{kind}/{forumId}"))
-        assertTrue(shouldShowCompactRootNavigation("search?query={query}"))
-        assertTrue(shouldShowCompactRootNavigation("user/{userId}/{userName}"))
-        assertTrue(shouldShowCompactRootNavigation("home"))
-        assertTrue(shouldShowCompactRootNavigation(null))
+        assertFalse(shouldShowCompactRootNavigation("search?query={query}"))
+        assertFalse(shouldShowCompactRootNavigation("user/{userId}/{userName}"))
+        assertFalse(shouldShowCompactRootNavigation("forum/{forumName}"))
+        assertFalse(shouldShowCompactRootNavigation("settings"))
     }
 
     @Test

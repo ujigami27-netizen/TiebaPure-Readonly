@@ -259,6 +259,7 @@ private fun HomeTopBar(onSearch: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(56.dp)
+            .background(MaterialTheme.colorScheme.surface)
             .padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

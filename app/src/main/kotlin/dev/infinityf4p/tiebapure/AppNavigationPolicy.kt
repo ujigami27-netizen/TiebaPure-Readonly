@@ -51,7 +51,7 @@ internal fun isComposerDestinationRoute(route: String?): Boolean =
     route?.startsWith("compose/") == true
 
 internal fun shouldShowCompactRootNavigation(route: String?): Boolean =
-    route?.startsWith("thread/") != true && !isComposerDestinationRoute(route)
+    route == null || route == "home" || route == "forums" || route == "me"
 
 internal fun shouldRequestHomeRefresh(
     selectedRootRoute: String,

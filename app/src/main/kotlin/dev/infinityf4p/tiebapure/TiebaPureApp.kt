@@ -23,8 +23,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
@@ -38,6 +47,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -63,7 +74,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -87,6 +97,7 @@ import dev.infinityf4p.tiebapure.core.data.AppSettings
 import dev.infinityf4p.tiebapure.core.designsystem.ReaderState
 import dev.infinityf4p.tiebapure.core.designsystem.LocalReaderFontRevision
 import dev.infinityf4p.tiebapure.core.designsystem.ReaderStatePane
+import dev.infinityf4p.tiebapure.core.designsystem.TiebaPureColors
 import dev.infinityf4p.tiebapure.core.designsystem.TiebaPureTheme
 import dev.infinityf4p.tiebapure.core.designsystem.ThreadMediaPreviewAction
 import dev.infinityf4p.tiebapure.core.designsystem.resolveThreadMediaPreviewAction
@@ -256,6 +267,7 @@ internal fun TiebaPureRoot(
             TiebaPureApp(
                 container = container,
                 settings = settings,
+                darkTheme = darkTheme,
                 externalNavigationEvent = externalNavigationEvent,
                 onExternalNavigationConsumed = onExternalNavigationConsumed,
             )
@@ -267,6 +279,7 @@ internal fun TiebaPureRoot(
 internal fun TiebaPureApp(
     container: AppContainer,
     settings: AppSettings,
+    darkTheme: Boolean = false,
     externalNavigationEvent: ExternalNavigationEvent? = null,
     onExternalNavigationConsumed: (Long) -> Unit = {},
 ) {
@@ -327,12 +340,19 @@ internal fun TiebaPureApp(
                 Scaffold(
                     containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
-                        if (compactShowsRootNavigation) RootNavigationBar(selectedDestination, navigateToRoot)
+                        AnimatedVisibility(
+                            visible = compactShowsRootNavigation,
+                            enter = fadeIn(tween(180)) + expandVertically(tween(200), expandFrom = Alignment.Bottom),
+                            exit = fadeOut(tween(140)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom),
+                        ) {
+                            RootNavigationBar(selectedDestination, navigateToRoot)
+                        }
                     },
                 ) { padding ->
                     AppNavigationHost(
                         container = container,
                         settings = settings,
+                        darkTheme = darkTheme,
                         navController = rootNavController,
                         onSelectRoot = navigateToRoot,
                         homeRefreshRequest = homeRefreshRequest,
@@ -359,6 +379,7 @@ internal fun TiebaPureApp(
                     AppNavigationHost(
                         container = container,
                         settings = settings,
+                        darkTheme = darkTheme,
                         navController = rootNavController,
                         onSelectRoot = navigateToRoot,
                         homeRefreshRequest = homeRefreshRequest,
@@ -371,6 +392,7 @@ internal fun TiebaPureApp(
                         AppNavigationHost(
                             container = container,
                             settings = settings,
+                            darkTheme = darkTheme,
                             navController = rootNavController,
                             onSelectRoot = navigateToRoot,
                             homeRefreshRequest = homeRefreshRequest,
@@ -400,6 +422,7 @@ internal fun TiebaPureApp(
                     AppNavigationHost(
                         container = container,
                         settings = settings,
+                        darkTheme = darkTheme,
                         navController = rootNavController,
                         onSelectRoot = navigateToRoot,
                         homeRefreshRequest = homeRefreshRequest,
@@ -420,6 +443,7 @@ internal fun TiebaPureApp(
                         AppNavigationHost(
                             container = container,
                             settings = settings,
+                            darkTheme = darkTheme,
                             navController = listPaneNavController,
                             destinationNavController = rootNavController,
                             onSelectRoot = navigateToRoot,
@@ -433,6 +457,7 @@ internal fun TiebaPureApp(
                         AppNavigationHost(
                             container = container,
                             settings = settings,
+                            darkTheme = darkTheme,
                             navController = rootNavController,
                             onSelectRoot = navigateToRoot,
                             homeRefreshRequest = homeRefreshRequest,
@@ -460,6 +485,7 @@ internal fun TiebaPureApp(
 private fun AppNavigationHost(
     container: AppContainer,
     settings: AppSettings,
+    darkTheme: Boolean = false,
     navController: NavHostController,
     onSelectRoot: (RootDestination) -> Unit,
     homeRefreshRequest: Long,
@@ -476,6 +502,12 @@ private fun AppNavigationHost(
     val scope = rememberCoroutineScope()
     val versionName = remember(context) { appVersionName(context) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(message) {
+        val currentMessage = message ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(currentMessage)
+        message = null
+    }
     val settingsViewModel: SettingsViewModel = viewModel(
         key = "settings",
         factory = SettingsViewModel.factory(container.settingsRepository, container.settingsAccountActions),
@@ -1138,7 +1170,10 @@ private fun AppNavigationHost(
                                     .width(52.dp)
                                     .height(52.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(colorResource(R.color.ic_launcher_background)),
+                                    .background(
+                                        if (darkTheme) TiebaPureColors.BrandIconBackgroundDark
+                                        else TiebaPureColors.BrandIconBackgroundLight,
+                                    ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Image(
@@ -1199,14 +1234,12 @@ private fun AppNavigationHost(
             }
         }
 
-        message?.let { currentMessage ->
-            AlertDialog(
-                onDismissRequest = { message = null },
-                title = { Text("提示") },
-                text = { Text(currentMessage) },
-                confirmButton = { TextButton(onClick = { message = null }) { Text("好") } },
-            )
-        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
         mediaPreviewAction?.let { action ->
             ThreadMediaPreviewDialog(
                 action = action,
@@ -1277,17 +1310,21 @@ private fun MissingStatePage(message: String, onBack: () -> Unit) {
 
 @Composable
 private fun RootNavigationBar(selected: RootDestination, onSelected: (RootDestination) -> Unit) {
-    NavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp,
-    ) {
-        for (destination in RootDestination.entries) {
-            NavigationBarItem(
-                selected = selected == destination,
-                onClick = { onSelected(destination) },
-                icon = { Icon(rootIcon(destination), contentDescription = null) },
-                label = { Text(destination.label) },
-            )
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
+        ) {
+            for (destination in RootDestination.entries) {
+                val isSelected = selected == destination
+                NavigationBarItem(
+                    selected = isSelected,
+                    onClick = { onSelected(destination) },
+                    icon = { Icon(rootIcon(destination, isSelected), contentDescription = null) },
+                    label = { Text(destination.label) },
+                )
+            }
         }
     }
 }
@@ -1304,10 +1341,11 @@ private fun RootNavigationRail(
         windowInsets = WindowInsets(0, 0, 0, 0),
     ) {
         for (destination in RootDestination.entries) {
+            val isSelected = selected == destination
             NavigationRailItem(
-                selected = selected == destination,
+                selected = isSelected,
                 onClick = { onSelected(destination) },
-                icon = { Icon(rootIcon(destination), contentDescription = null) },
+                icon = { Icon(rootIcon(destination, isSelected), contentDescription = null) },
                 label = { Text(destination.label) },
             )
         }
@@ -1333,10 +1371,10 @@ private fun EmptyDetailPane() {
     ReaderStatePane(ReaderState.Empty("暂无选中内容"), Modifier.fillMaxSize())
 }
 
-private fun rootIcon(destination: RootDestination) = when (destination) {
-    RootDestination.Home -> Icons.Outlined.Home
-    RootDestination.Forums -> Icons.Outlined.GridView
-    RootDestination.Me -> Icons.Outlined.Person
+private fun rootIcon(destination: RootDestination, selected: Boolean) = when (destination) {
+    RootDestination.Home -> if (selected) Icons.Filled.Home else Icons.Outlined.Home
+    RootDestination.Forums -> if (selected) Icons.Filled.GridView else Icons.Outlined.GridView
+    RootDestination.Me -> if (selected) Icons.Filled.Person else Icons.Outlined.Person
 }
 
 private fun forumRoute(forum: Forum): String =
@@ -1440,15 +1478,17 @@ private fun readableMessage(error: Throwable): String =
     error.message?.takeIf(String::isNotBlank) ?: "操作失败，请稍后重试。"
 
 private fun peaceStatusSummary(state: PeacePolicyState): String = if (state.peaceModeEnabled) {
-    val enabledCuration = buildList {
+    val enabledItems = buildList {
         if (state.allowFollows) add("关注")
-        if (state.allowLikesAndFavorites) add("点赞/收藏")
+        if (state.allowFavorites) add("云端收藏")
         if (state.allowForumSign) add("签到")
+        if (state.allowDeleteOwnThread) add("删帖止损")
+        if (state.allowLikes) add("点赞")
     }
-    if (enabledCuration.isEmpty()) {
-        "发帖、回帖/楼中楼、点赞、关注、云端收藏、签到、资料修改与对外分享已在界面与网络层双重锁定。"
+    if (enabledItems.isEmpty()) {
+        "发帖、回帖/楼中楼、点赞、关注、云端收藏、签到、删帖、资料修改与对外分享已在界面与网络层双重锁定。"
     } else {
-        "发帖、回帖/楼中楼、资料修改、删帖与对外分享已锁定；个人整理已放行：${enabledCuration.joinToString("、")}。"
+        "发帖、回帖/楼中楼、资料修改与对外分享已锁定；已放行：${enabledItems.joinToString("、")}。"
     }
 } else {
     "当前处于临时放行状态（对外分享仍永久禁用），重启应用或定时到期后将自动恢复平和模式。"

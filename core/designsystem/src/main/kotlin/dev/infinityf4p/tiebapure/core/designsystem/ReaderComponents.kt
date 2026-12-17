@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -42,11 +44,11 @@ sealed interface ReaderState {
     data class Error(val title: String, val message: String, val retryLabel: String = "重试") : ReaderState
 }
 
-/** A white/content surface on the grouped reader background, matching iOS ReaderCard. */
+/** A clean content surface on the grouped reader background, unified on 12dp card radius. */
 @Composable
 fun ReaderCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 8.dp,
+    cornerRadius: Dp = 12.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -262,6 +264,8 @@ fun ReaderNavigationRow(
     subtitle: String? = null,
     trailing: String? = null,
     enabled: Boolean = true,
+    showChevron: Boolean = true,
+    showDivider: Boolean = true,
     onClick: () -> Unit,
 ) {
     Row(
@@ -292,6 +296,20 @@ fun ReaderNavigationRow(
             Spacer(Modifier.width(12.dp))
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (showChevron) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 0.7f else 0.35f),
+            )
+        }
     }
-    HorizontalDivider(modifier = Modifier.padding(start = if (icon == null) 16.dp else 50.dp))
+    if (showDivider) {
+        HorizontalDivider(
+            modifier = Modifier.padding(start = if (icon == null) 16.dp else 50.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+    }
 }

@@ -1,5 +1,12 @@
 package dev.infinityf4p.tiebapure.peace
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.infinityf4p.tiebapure.core.designsystem.PeaceMotionTokens
 import dev.infinityf4p.tiebapure.core.designsystem.ReaderSectionHeader
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -69,6 +77,15 @@ fun PeaceModeScreen(
 
     val remainingMillis = state.remainingUnlockMillis(nowMillis)
     val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val statusTint by animateColorAsState(
+        targetValue = if (state.peaceModeEnabled) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.error
+        },
+        animationSpec = tween(PeaceMotionTokens.STATE_TRANSITION_MS),
+        label = "peace-status-tint",
+    )
 
     LazyColumn(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
@@ -93,11 +110,7 @@ fun PeaceModeScreen(
                         Icon(
                             imageVector = if (state.peaceModeEnabled) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                             contentDescription = null,
-                            tint = if (state.peaceModeEnabled) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.error
-                            },
+                            tint = statusTint,
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -113,7 +126,7 @@ fun PeaceModeScreen(
                             Text(
                                 text = when {
                                     state.peaceModeEnabled ->
-                                        "发帖、回复/楼中楼、修改资料、删帖已在界面与网络层双重锁定；对外分享永久移除。"
+                                        "发帖、回复/楼中楼、修改资料已在界面与网络层双重锁定；对外分享永久移除。"
                                     remainingMillis != null ->
                                         "将在 ${formatCountdown(remainingMillis)} 后自动回锁，冷启动也会自动恢复平和模式。"
                                     else ->
@@ -124,7 +137,13 @@ fun PeaceModeScreen(
                             )
                         }
                     }
-                    if (!state.peaceModeEnabled) {
+                    AnimatedVisibility(
+                        visible = !state.peaceModeEnabled,
+                        enter = expandVertically(tween(PeaceMotionTokens.STATE_TRANSITION_MS)) +
+                            fadeIn(tween(PeaceMotionTokens.STATE_TRANSITION_MS)),
+                        exit = shrinkVertically(tween(PeaceMotionTokens.STATE_TRANSITION_MS)) +
+                            fadeOut(tween(PeaceMotionTokens.STATE_TRANSITION_MS)),
+                    ) {
                         Button(
                             onClick = controller::relockNow,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
@@ -136,76 +155,105 @@ fun PeaceModeScreen(
             }
         }
 
-        item { ReaderSectionHeader("个人整理细粒度开关", trailing = "平和模式下独立生效") }
+        item { ReaderSectionHeader("个人整理开关", trailing = "默认关闭 · 不开放发言") }
         item {
             Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     PeaceSwitchRow(
                         title = "允许关注 / 取关贴吧与用户",
-                        subtitle = "仅用于整理常看贴吧与关注列表，不开放任何公开发言。",
+                        subtitle = "用于整理常看贴吧与关注列表，不产生公开内容。",
                         checked = state.allowFollows,
                         onCheckedChange = controller::setAllowFollows,
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     PeaceSwitchRow(
-                        title = "允许点赞与云端收藏",
-                        subtitle = "开启后可在阅读时点赞或同步贴吧云端收藏（本机离线保存始终可用）。",
-                        checked = state.allowLikesAndFavorites,
-                        onCheckedChange = controller::setAllowLikesAndFavorites,
+                        title = "允许云端收藏帖子",
+                        subtitle = "仅同步个人私密书签，不对外展示（本机离线保存始终可用）。",
+                        checked = state.allowFavorites,
+                        onCheckedChange = controller::setAllowFavorites,
                     )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     PeaceSwitchRow(
                         title = "允许贴吧签到",
-                        subtitle = "仅保留手动贴吧签到，不包含任何社交输出。",
+                        subtitle = "仅保留手动贴吧签到，不包含自动后台签到或任何发言。",
                         checked = state.allowForumSign,
                         onCheckedChange = controller::setAllowForumSign,
                     )
                 }
             }
         }
+
+        item { ReaderSectionHeader("止损与轻交互开关", trailing = "按需独立开启") }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    PeaceSwitchRow(
+                        title = "允许删除自己的帖子（止损清理）",
+                        subtitle = "可在不解除发帖/回帖锁定的前提下，清理自己的历史旧帖。",
+                        checked = state.allowDeleteOwnThread,
+                        onCheckedChange = controller::setAllowDeleteOwnThread,
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PeaceSwitchRow(
+                        title = "允许点赞 / 取消点赞",
+                        subtitle = "点赞属于公开互动信号，与私密收藏独立控制。",
+                        checked = state.allowLikes,
+                        onCheckedChange = controller::setAllowLikes,
+                    )
+                }
+            }
+        }
         item {
             Text(
-                text = "默认全部关闭以保持开箱即用的严格零写入；即使全部打开，发帖、回帖/楼中楼、改资料、删帖仍保持锁定。",
+                text = "以上开关默认全部关闭以保持开箱即用的严格零写入；即使全部打开，发帖、回帖/楼中楼、修改资料仍保持锁定。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
 
-        if (state.peaceModeEnabled) {
-            item { ReaderSectionHeader("临时解除平和模式", trailing = "内存级定时回锁") }
-            item {
-                Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                    Column {
-                        PeaceAutoRevertDuration.entries.forEachIndexed { index, duration ->
-                            Row(
+        item {
+            AnimatedVisibility(
+                visible = state.peaceModeEnabled,
+                enter = expandVertically(tween(PeaceMotionTokens.STATE_TRANSITION_MS)) +
+                    fadeIn(tween(PeaceMotionTokens.STATE_TRANSITION_MS)),
+                exit = shrinkVertically(tween(PeaceMotionTokens.STATE_TRANSITION_MS)) +
+                    fadeOut(tween(PeaceMotionTokens.STATE_TRANSITION_MS)),
+            ) {
+                Column {
+                    ReaderSectionHeader("临时解除平和模式", trailing = "内存级定时回锁")
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            PeaceAutoRevertDuration.entries.forEachIndexed { index, duration ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clickable { controller.setSelectedAutoRevert(duration) }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RadioButton(
+                                        selected = state.selectedAutoRevert == duration,
+                                        onClick = { controller.setSelectedAutoRevert(duration) },
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(duration.label, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                if (index < PeaceAutoRevertDuration.entries.lastIndex) {
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            OutlinedButton(
+                                onClick = { showsCooldownDialog = true },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clickable { controller.setSelectedAutoRevert(duration) }
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .heightIn(min = 44.dp),
                             ) {
-                                RadioButton(
-                                    selected = state.selectedAutoRevert == duration,
-                                    onClick = { controller.setSelectedAutoRevert(duration) },
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(duration.label, style = MaterialTheme.typography.bodyMedium)
+                                Text("进入 ${PeacePolicyController.COOLDOWN_SECONDS} 秒冷静期并临时解除")
                             }
-                            if (index < PeaceAutoRevertDuration.entries.lastIndex) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        OutlinedButton(
-                            onClick = { showsCooldownDialog = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp)
-                                .heightIn(min = 44.dp),
-                        ) {
-                            Text("进入 ${PeacePolicyController.COOLDOWN_SECONDS} 秒冷静期并临时解除")
                         }
                     }
                 }
@@ -213,16 +261,10 @@ fun PeaceModeScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ReaderSectionHeader(
-                    title = "本次运行拦截日志（仅内存）",
-                    trailing = "${state.blockedEvents.size} 条",
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            ReaderSectionHeader(
+                title = "本次运行拦截日志（仅内存）",
+                trailing = "${state.blockedEvents.size} 条",
+            )
         }
         if (state.blockedEvents.isEmpty()) {
             item {

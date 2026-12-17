@@ -62,7 +62,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -1021,9 +1023,28 @@ private fun ThreadPageJumpDialog(
                     onValueChange = { value -> input = value.filter(Char::isDigit).take(6) },
                     label = { Text("输入目标页码 (1-$totalPages)") },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { if (valid) parsed?.let(onConfirm) },
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (totalPages > 2) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (currentPage > 1) {
+                            TextButton(onClick = { onConfirm(1) }) { Text("跳到首页") }
+                        }
+                        if (currentPage < totalPages) {
+                            TextButton(onClick = { onConfirm(totalPages) }) { Text("跳到末页") }
+                        }
+                    }
+                }
             }
         },
         confirmButton = {

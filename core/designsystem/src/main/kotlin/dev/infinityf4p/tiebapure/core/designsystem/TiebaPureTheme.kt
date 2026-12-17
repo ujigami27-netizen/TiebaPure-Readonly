@@ -204,12 +204,18 @@ object TiebaPureColors {
     val BrandCyan = Color(0xFF1FB6FF)
     val BrandPink = Color(0xFFFF5478)
     val BrandIndigo = Color(0xFF352F9E)
+    val BrandIconBackgroundLight = Color(0xFFFFFFFF)
+    val BrandIconBackgroundDark = Color(0xFF151822)
 }
 
 object PeaceMotionTokens {
-    const val NAVIGATION_ENTER_MS = 220
+    const val NAVIGATION_ENTER_MS = 240
     const val NAVIGATION_EXIT_MS = 180
-    const val TAB_CROSSFADE_MS = 160
+    const val NAVIGATION_FADE_OUT_MS = 90
+    const val NAVIGATION_FADE_IN_DELAY_MS = 60
+    const val FADE_THROUGH_EXIT_MS = 70
+    const val FADE_THROUGH_ENTER_MS = 140
+    const val STATE_TRANSITION_MS = 200
 }
 
 @Composable

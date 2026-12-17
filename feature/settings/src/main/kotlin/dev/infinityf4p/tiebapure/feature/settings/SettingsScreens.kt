@@ -36,15 +36,20 @@ import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.ThumbUpOffAlt
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +63,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.infinityf4p.tiebapure.core.designsystem.ReaderNavigationRow
@@ -164,6 +171,7 @@ fun BlocklistSettingsRoute(
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
@@ -184,18 +192,39 @@ fun SettingsScreen(
     ) {
         item { ReaderSectionHeader("显示模式", trailing = appearanceLabel(state.settings.appearance)) }
         item {
-            Row(
-                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                SettingsAppearance.entries.forEach { appearance ->
-                    FilterChip(
-                        selected = state.settings.appearance == appearance,
-                        onClick = { onAppearanceChange(appearance) },
-                        label = { Text(appearanceLabel(appearance)) },
-                        leadingIcon = { Icon(appearanceIcon(appearance), contentDescription = null) },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    )
+            SettingsSectionSurface {
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    val entries = SettingsAppearance.entries
+                    entries.forEachIndexed { index, appearance ->
+                        SegmentedButton(
+                            selected = state.settings.appearance == appearance,
+                            onClick = { onAppearanceChange(appearance) },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = entries.size),
+                            icon = {
+                                SegmentedButtonDefaults.Icon(
+                                    active = state.settings.appearance == appearance,
+                                    inactiveContent = {
+                                        Icon(
+                                            appearanceIcon(appearance),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    },
+                                )
+                            },
+                            label = {
+                                Text(
+                                    appearanceLabel(appearance),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -274,7 +303,7 @@ fun SettingsScreen(
                     ReaderNavigationRow("本地保存的帖子", icon = Icons.Outlined.DownloadDone) {
                         onOpen(SettingsDestination.SavedThreads)
                     }
-                    ReaderNavigationRow("屏蔽设置", icon = Icons.Outlined.Block) { onOpen(SettingsDestination.Blocklist) }
+                    ReaderNavigationRow("屏蔽设置", icon = Icons.Outlined.Block, showDivider = false) { onOpen(SettingsDestination.Blocklist) }
                 }
             }
             SettingsFooter(
@@ -299,6 +328,8 @@ fun SettingsScreen(
                                 title = if (state.isSigning) "正在签到" else "立即签到",
                                 icon = if (state.isSigning) Icons.Outlined.Refresh else Icons.Outlined.AutoAwesome,
                                 enabled = !state.isSigning,
+                                showChevron = false,
+                                showDivider = false,
                                 onClick = onSignNow,
                             )
                         }
@@ -319,6 +350,8 @@ fun SettingsScreen(
                         title = if (state.isLoggingOut) "正在退出" else "退出登录",
                         icon = Icons.AutoMirrored.Outlined.Logout,
                         enabled = !state.isLoggingOut,
+                        showChevron = false,
+                        showDivider = false,
                         onClick = { confirmsLogout = true },
                     )
                 }
@@ -715,6 +748,8 @@ private fun BlocklistInputRow(
                 onValueChange = onInputChange,
                 label = { Text(blocklistPrompt(kind)) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (normalized != null) onAdd() }),
                 modifier = Modifier.weight(1f),
             )
             Button(onClick = onAdd, enabled = normalized != null, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -778,7 +813,7 @@ fun AboutSettingsScreen(
                     }
                 }
                 Text(
-                    "专注纯净阅读的独立百度贴吧只读客户端，全链路禁用发帖、回帖、点赞、关注、签到与对外分享。与百度公司及贴吧官方无隶属、授权或认可关系。",
+                    "专注纯净阅读的独立百度贴吧只读客户端，默认通过平和模式在界面与网络层双重拦截社交输出与对外分享，支持按需微调个人整理与止损权限。与百度公司及贴吧官方无隶属、授权或认可关系。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -793,17 +828,17 @@ fun AboutSettingsScreen(
                             SettingsUpdateState.Checking -> "正在检查最新版本…"
                             is SettingsUpdateState.UpToDate -> "已是最新版本（${updateState.latestTag}）"
                             is SettingsUpdateState.Available -> "发现新版本 ${updateState.tagName}，点击前往下载"
-                            is SettingsUpdateState.Error -> updateState.message
+                            is SettingsUpdateState.Error -> "${updateState.message}（点击重试）"
                         }
                         ReaderNavigationRow(
                             title = if (updateState is SettingsUpdateState.Available) "下载新版本" else "检查更新",
                             subtitle = updateSubtitle,
                             icon = if (updateState is SettingsUpdateState.Checking) Icons.Outlined.Refresh else Icons.Outlined.SystemUpdate,
                             enabled = updateState !is SettingsUpdateState.Checking,
+                            showChevron = updateState is SettingsUpdateState.Available,
                             onClick = {
                                 when (updateState) {
                                     is SettingsUpdateState.Available -> onOpenUrl(updateState.downloadUrl)
-                                    is SettingsUpdateState.Error -> onOpenUrl(updateState.fallbackUrl)
                                     else -> onCheckUpdate()
                                 }
                             },
@@ -812,7 +847,7 @@ fun AboutSettingsScreen(
                     ReaderNavigationRow("独立项目仓库", subtitle = "TiebaPure-Readonly", icon = Icons.Outlined.Link) {
                         onOpenUrl(info.projectUrl)
                     }
-                    ReaderNavigationRow("版本发布页", subtitle = "GitHub Releases", icon = Icons.Outlined.SystemUpdate) {
+                    ReaderNavigationRow("版本发布页", subtitle = "GitHub Releases", icon = Icons.Outlined.SystemUpdate, showDivider = false) {
                         onOpenUrl(info.releasesUrl)
                     }
                 }
@@ -826,7 +861,7 @@ fun AboutSettingsScreen(
                         onOpenUrl(info.upstreamUrl)
                     }
                     ReaderNavigationRow("贴吧Peace 开源许可", trailing = "GPL-3.0-only") { onOpenUrl(info.licenseUrl) }
-                    ReaderNavigationRow("Protocol Buffers", trailing = "BSD-3-Clause") { onOpenUrl(info.protobufLicenseUrl) }
+                    ReaderNavigationRow("Protocol Buffers", trailing = "BSD-3-Clause", showDivider = false) { onOpenUrl(info.protobufLicenseUrl) }
                 }
             }
         }
