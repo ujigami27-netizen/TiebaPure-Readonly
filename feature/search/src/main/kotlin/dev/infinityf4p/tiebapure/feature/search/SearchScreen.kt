@@ -129,8 +129,9 @@ fun SearchScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 64.dp)
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(callbacks.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
@@ -138,16 +139,16 @@ fun SearchScreen(
                 value = uiState.input,
                 onValueChange = onInputChanged,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodySmall,
-                placeholder = { Text(uiState.scope.prompt, style = MaterialTheme.typography.bodySmall) },
+                textStyle = MaterialTheme.typography.bodyMedium,
+                placeholder = { Text(uiState.scope.prompt, style = MaterialTheme.typography.bodyMedium) },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = if (uiState.input.isNotEmpty()) {
                     { IconButton(onClearQuery) { Icon(Icons.Outlined.Close, "清空搜索") } }
                 } else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.weight(1f).height(48.dp).focusRequester(focusRequester).testTag("search-input"),
+                shape = RoundedCornerShape(26.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp).focusRequester(focusRequester).testTag("search-input"),
             )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

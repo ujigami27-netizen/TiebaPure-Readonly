@@ -228,6 +228,32 @@ class TiebaPeaceTest {
     }
 
     @Test
+    fun lockedActionCountReflectsLivePolicyAcrossStrictPartialAndUnlockStates() {
+        val policy = PeacePolicyController()
+        val total = PeaceWriteAction.entries.size
+        assertEquals(total, policy.state.value.totalActionCount)
+        assertEquals(total, policy.state.value.lockedActionCount)
+
+        // Enabling follows unlocks both FollowUser and FollowForum (2 actions)
+        policy.setAllowFollows(true)
+        assertEquals(total - 2, policy.state.value.lockedActionCount)
+
+        // Enabling favorites, sign, stop-loss delete, and likes unlocks 4 more actions
+        policy.setAllowFavorites(true)
+        policy.setAllowForumSign(true)
+        policy.setAllowDeleteOwnThread(true)
+        policy.setAllowLikes(true)
+        // Social output (CreateThread, ReplyContent, EditProfile = 3 actions) remains locked
+        assertEquals(3, policy.state.value.lockedActionCount)
+
+        // Temporary unlock drops locked count to 0; relock restores exact partial count
+        policy.temporarilyUnlock(PeaceAutoRevertDuration.FifteenMinutes)
+        assertEquals(0, policy.state.value.lockedActionCount)
+        policy.relockNow()
+        assertEquals(3, policy.state.value.lockedActionCount)
+    }
+
+    @Test
     fun updateCheckerComparesPeaceVersionsAccurately() {
         assertTrue(PeaceUpdateChecker.isNewerVersion("v1.1.1-peace.2", "1.1.1-peace.1"))
         assertTrue(PeaceUpdateChecker.isNewerVersion("v1.2.0-peace.1", "1.1.1-peace.9"))

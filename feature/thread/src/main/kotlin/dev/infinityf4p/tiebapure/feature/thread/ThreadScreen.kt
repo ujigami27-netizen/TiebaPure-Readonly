@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -304,7 +305,9 @@ fun ThreadScreen(
         // The app container already owns safeDrawing. Consuming it again leaves a navigation-bar-height gap.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
+            Column {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 title = {
                     ThreadForumTitle(
                         forum = state.page?.forum,
@@ -358,7 +361,7 @@ fun ThreadScreen(
                         ) {
                             Text(
                                 "${page.currentPage}/${page.totalPage}页",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                             )
                         }
                     }
@@ -370,6 +373,8 @@ fun ThreadScreen(
                 },
                 windowInsets = WindowInsets(0, 0, 0, 0),
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {

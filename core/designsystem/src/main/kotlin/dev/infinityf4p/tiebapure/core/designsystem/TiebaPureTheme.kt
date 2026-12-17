@@ -18,15 +18,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Static Material 3 theme harmonized with the new Baidu Tieba indigo-blue emblem.
+ * Static Material 3 theme harmonized with the classic Baidu Tieba blue emblem (#2A87FF).
  * Dynamic Material You / Monet color schemes are intentionally disabled for visual consistency.
  */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF2B5AED),
+    primary = Color(0xFF1B72E8),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE5FF),
-    onPrimaryContainer = Color(0xFF0A1D5C),
-    inversePrimary = Color(0xFF739BFF),
+    primaryContainer = Color(0xFFD7E6FF),
+    onPrimaryContainer = Color(0xFF06204A),
+    inversePrimary = Color(0xFF7CB3FF),
     secondary = Color(0xFF4F5D78),
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFE3E9F5),
@@ -39,7 +39,7 @@ private val LightColors = lightColorScheme(
     onBackground = Color(0xFF181B24),
     surface = Color.White,
     onSurface = Color(0xFF181B24),
-    surfaceTint = Color(0xFF2B5AED),
+    surfaceTint = Color(0xFF1B72E8),
     surfaceVariant = Color(0xFFECEFF6),
     onSurfaceVariant = Color(0xFF5E6472),
     inverseSurface = Color(0xFF252936),
@@ -61,11 +61,11 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF739BFF),
-    onPrimary = Color(0xFF0B1C4A),
-    primaryContainer = Color(0xFF1E3266),
-    onPrimaryContainer = Color(0xFFDCE5FF),
-    inversePrimary = Color(0xFF2B5AED),
+    primary = Color(0xFF7CB3FF),
+    onPrimary = Color(0xFF07224E),
+    primaryContainer = Color(0xFF173668),
+    onPrimaryContainer = Color(0xFFD7E6FF),
+    inversePrimary = Color(0xFF1B72E8),
     secondary = Color(0xFFB3C0D9),
     onSecondary = Color(0xFF1F2A3E),
     secondaryContainer = Color(0xFF2E384D),
@@ -78,7 +78,7 @@ private val DarkColors = darkColorScheme(
     onBackground = Color(0xFFEEF1F7),
     surface = Color(0xFF181B24),
     onSurface = Color(0xFFEEF1F7),
-    surfaceTint = Color(0xFF739BFF),
+    surfaceTint = Color(0xFF7CB3FF),
     surfaceVariant = Color(0xFF232735),
     onSurfaceVariant = Color(0xFF9DA4B4),
     inverseSurface = Color(0xFFE5E8F0),
@@ -169,11 +169,11 @@ private val TiebaPureTypography = Typography(
 )
 
 private val TiebaPureShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
     large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Immutable
@@ -201,9 +201,6 @@ val LocalTiebaPureDimensions = staticCompositionLocalOf { TiebaPureDimensions() 
 
 object TiebaPureColors {
     val VideoAccent = Color(0xFFF59E0B)
-    val BrandCyan = Color(0xFF1FB6FF)
-    val BrandPink = Color(0xFFFF5478)
-    val BrandIndigo = Color(0xFF352F9E)
     val BrandIconBackgroundLight = Color(0xFF2A87FF)
     val BrandIconBackgroundDark = Color(0xFF1A2D4D)
 }

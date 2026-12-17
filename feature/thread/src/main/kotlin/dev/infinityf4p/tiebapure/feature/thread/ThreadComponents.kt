@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.infinityf4p.tiebapure.core.designsystem.ReaderCard
+import dev.infinityf4p.tiebapure.core.designsystem.TiebaPureColors
 import dev.infinityf4p.tiebapure.core.designsystem.compactInteractionCount
 import dev.infinityf4p.tiebapure.core.media.AvatarImage
 import dev.infinityf4p.tiebapure.core.model.ContentBlock
@@ -105,7 +106,7 @@ internal fun AuthorLine(
             author.level?.takeIf { it > 0 }?.let { level ->
                 IdentityBadge(
                     text = userLevelBadgeText(level, author.levelName),
-                    background = Color(0xFFFF9500).copy(alpha = 0.18f),
+                    background = TiebaPureColors.VideoAccent.copy(alpha = 0.18f),
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 )
             }

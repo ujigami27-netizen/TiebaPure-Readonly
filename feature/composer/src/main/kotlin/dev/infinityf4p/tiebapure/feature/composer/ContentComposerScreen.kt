@@ -583,7 +583,7 @@ private fun DraftListDialog(
                             Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除草稿")
                         }
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         },

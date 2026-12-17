@@ -46,6 +46,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,6 +82,8 @@ fun PeaceModeScreen(
 
     val remainingMillis = state.remainingUnlockMillis(nowMillis)
     val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
     val statusTint by animateColorAsState(
         targetValue = if (state.peaceModeEnabled) {
             MaterialTheme.colorScheme.primary
@@ -94,7 +101,11 @@ fun PeaceModeScreen(
         item {
             ReaderSectionHeader(
                 title = "平和模式状态",
-                trailing = if (state.peaceModeEnabled) "已锁定" else "临时放行中",
+                trailing = if (state.peaceModeEnabled) {
+                    "已锁定 ${state.lockedActionCount}/${state.totalActionCount}"
+                } else {
+                    "临时放行中"
+                },
             )
         }
         item {
@@ -132,7 +143,7 @@ fun PeaceModeScreen(
                                     else ->
                                         "仅本次运行有效，重启应用后自动恢复平和模式；对外分享仍永久禁用。"
                                 },
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -145,8 +156,11 @@ fun PeaceModeScreen(
                             fadeOut(tween(PeaceMotionTokens.STATE_TRANSITION_MS)),
                     ) {
                         Button(
-                            onClick = controller::relockNow,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                controller.relockNow()
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Text("立即恢复平和模式")
                         }
@@ -303,9 +317,22 @@ fun PeaceModeScreen(
                 }
             }
             items(state.blockedEvents) { event ->
+                val formattedTime = timeFormatter.format(Date(event.timestampMillis))
                 Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                clipboard?.setPrimaryClip(
+                                    ClipData.newPlainText(
+                                        "TiebaPeace",
+                                        "[$formattedTime] ${event.action.category.label}: ${event.detail}",
+                                    ),
+                                )
+                            }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Row(
@@ -318,13 +345,13 @@ fun PeaceModeScreen(
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                text = timeFormatter.format(Date(event.timestampMillis)),
-                                style = MaterialTheme.typography.labelSmall,
+                                text = formattedTime,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Text(
-                            text = "分类：${event.action.category.label} · 策略已拦截",
+                            text = "分类：${event.action.category.label} · 策略已拦截（点击复制诊断记录）",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -341,6 +368,7 @@ fun PeaceModeScreen(
             onDismiss = { showsCooldownDialog = false },
             onConfirm = {
                 showsCooldownDialog = false
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 controller.temporarilyUnlock(state.selectedAutoRevert)
             },
         )
@@ -405,7 +433,10 @@ private fun PeaceCooldownUnlockDialog(
                 onClick = onConfirm,
                 enabled = secondsLeft <= 0,
             ) {
-                Text(if (secondsLeft > 0) "请稍候 (${secondsLeft}s)" else "确认临时解除")
+                Text(
+                    text = if (secondsLeft > 0) "请稍候 (${secondsLeft}s)" else "确认临时解除",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                )
             }
         },
     )

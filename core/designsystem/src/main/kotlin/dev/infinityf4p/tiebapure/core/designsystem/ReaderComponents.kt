@@ -271,14 +271,14 @@ fun ReaderNavigationRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (subtitle != null) 72.dp else 56.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let {
-            Icon(it, contentDescription = null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(12.dp))
+            Icon(it, contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -308,7 +308,7 @@ fun ReaderNavigationRow(
     }
     if (showDivider) {
         HorizontalDivider(
-            modifier = Modifier.padding(start = if (icon == null) 16.dp else 50.dp),
+            modifier = Modifier.padding(start = if (icon == null) 16.dp else 56.dp),
             color = MaterialTheme.colorScheme.outlineVariant,
         )
     }

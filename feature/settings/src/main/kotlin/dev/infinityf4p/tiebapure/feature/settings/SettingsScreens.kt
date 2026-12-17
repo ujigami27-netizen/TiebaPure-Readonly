@@ -611,7 +611,7 @@ private fun <T> ChoiceChipRow(
             }
         }
     }
-    HorizontalDivider()
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable

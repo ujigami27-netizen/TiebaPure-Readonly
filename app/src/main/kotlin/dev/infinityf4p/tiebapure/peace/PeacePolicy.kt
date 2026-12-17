@@ -80,6 +80,8 @@ data class PeacePolicyState(
     val canLike: Boolean get() = !peaceModeEnabled || allowLikes
     val canSignForum: Boolean get() = !peaceModeEnabled || allowForumSign
     val canShareExternally: Boolean get() = false
+    val totalActionCount: Int get() = PeaceWriteAction.entries.size
+    val lockedActionCount: Int get() = PeaceWriteAction.entries.count { !isActionAllowed(it) }
 
     fun isActionAllowed(action: PeaceWriteAction): Boolean = when (action) {
         PeaceWriteAction.PostThread -> canPost

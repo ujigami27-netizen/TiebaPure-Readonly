@@ -347,7 +347,7 @@ private fun AccountSwitcherDialog(
                         onSwitch = { onSwitchAccount(account.id) },
                         onRemove = { onRemoveAccount(account.id) },
                     )
-                    if (index < accounts.lastIndex) HorizontalDivider()
+                    if (index < accounts.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
                 TextButton(

@@ -1291,13 +1291,13 @@ private fun BackPage(title: String, onBack: () -> Unit, content: @Composable () 
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(64.dp)
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回") }
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Box(Modifier.weight(1f)) { content() }
@@ -1489,9 +1489,9 @@ private fun peaceStatusSummary(state: PeacePolicyState): String = if (state.peac
         if (state.allowLikes) add("点赞")
     }
     if (enabledItems.isEmpty()) {
-        "发帖、回帖/楼中楼、点赞、关注、云端收藏、签到、删帖、资料修改与对外分享已在界面与网络层双重锁定。"
+        "已锁定 ${state.lockedActionCount}/${state.totalActionCount} 项写操作（含发帖、回帖、点赞、关注、收藏、签到、删帖与资料修改）；对外分享永久移除。"
     } else {
-        "发帖、回帖/楼中楼、资料修改与对外分享已锁定；已放行：${enabledItems.joinToString("、")}。"
+        "已锁定 ${state.lockedActionCount}/${state.totalActionCount} 项写操作（发帖、回帖与资料修改保持锁定）；已放行：${enabledItems.joinToString("、")}。"
     }
 } else {
     "当前处于临时放行状态（对外分享仍永久禁用），重启应用或定时到期后将自动恢复平和模式。"

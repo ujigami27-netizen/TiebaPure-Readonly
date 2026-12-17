@@ -155,7 +155,7 @@ fun ForumThreadsScreen(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(64.dp)
                 .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -164,14 +164,14 @@ fun ForumThreadsScreen(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(56.dp)
+                    .height(64.dp)
                     .clickable(role = Role.Button, onClick = onToggleForumInfo)
                     .testTag("forum-title"),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
                     uiState.forum.displayName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
